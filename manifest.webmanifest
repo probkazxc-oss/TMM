@@ -1,0 +1,12 @@
+{
+  "name": "ТММ — личный мессенджер",
+  "short_name": "ТММ",
+  "description": "Лёгкий личный мессенджер",
+  "lang": "ru",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#100f13",
+  "theme_color": "#100f13",
+  "icons": []
+}
