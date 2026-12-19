@@ -685,10 +685,19 @@ replyComposerPreview.hidden=true;
 replyComposerPreview.innerHTML='<div class="reply-composer-copy"><b>Ответ на сообщение</b><span></span></div><button type="button" aria-label="Отменить ответ">×</button>';
 messageForm.parentElement.insertBefore(replyComposerPreview,messageForm);
 replyComposerPreview.querySelector("button").addEventListener("click",clearReplyTarget);
+let editTarget=null;
+const editComposerPreview=document.createElement("div");
+editComposerPreview.className="edit-composer-preview";
+editComposerPreview.hidden=true;
+editComposerPreview.innerHTML='<div class="reply-composer-copy"><b>Редактирование сообщения</b><span></span></div><button type="button" aria-label="Отменить редактирование">×</button>';
+messageForm.parentElement.insertBefore(editComposerPreview,replyComposerPreview);
+editComposerPreview.querySelector("button").addEventListener("click",()=>clearEditTarget(true));
+messageInput.addEventListener("input",()=>{if(editTarget)editComposerPreview.querySelector("span").textContent=messageInput.value;});
+messageInput.addEventListener("keydown",event=>{if(event.key==="Escape"&&editTarget){event.preventDefault();clearEditTarget(true);}});
 const selectionToolbar = document.createElement("div");
 selectionToolbar.className = "message-selection-toolbar";
 selectionToolbar.hidden = true;
-selectionToolbar.innerHTML = '<span class="selection-count">Выбрано: 0</span><button type="button" data-selection-reply>Ответить</button><button type="button" data-selection-delete>Удалить</button><button type="button" data-selection-cancel aria-label="Отменить выделение">Отмена</button>';
+selectionToolbar.innerHTML = '<span class="selection-count">Выбрано: 0</span><button type="button" data-selection-reply>Ответить</button><button type="button" data-selection-edit>Изменить</button><button type="button" data-selection-delete>Удалить</button><button type="button" data-selection-cancel aria-label="Отменить выделение">Отмена</button>';
 messageList.parentElement.insertBefore(selectionToolbar,messageList);
 function renderMessageSelection(){
   messageList.querySelectorAll(".message-row").forEach(row=>row.classList.toggle("selected",selectedMessages.has(row)));
@@ -698,6 +707,7 @@ function renderMessageSelection(){
   selectionToolbar.querySelector(".selection-count").textContent="Выбрано: "+rows.length;
   selectionToolbar.querySelector("[data-selection-delete]").hidden=!rows.length||rows.some(row=>row._tmmMessage?.sender_id!==currentUser?.id);
   selectionToolbar.querySelector("[data-selection-reply]").hidden=rows.length!==1||!rows[0]?true:!rows[0]._tmmMessage?.id;
+selectionToolbar.querySelector("[data-selection-edit]").hidden=rows.length!==1||!rows[0]||rows[0]._tmmMessage?.sender_id!==currentUser?.id||rows[0]._tmmMessage?.message_type!=="text"||rows[0]._tmmMessage?.pending||!rows[0]._tmmMessage?.id;
 }
 function toggleMessageSelection(row){
   if(!row)return;
@@ -724,6 +734,12 @@ selectionToolbar.querySelector("[data-selection-delete]").addEventListener("clic
   clearMessageSelection();
 });
 selectionToolbar.querySelector("[data-selection-cancel]").addEventListener("click",clearMessageSelection);
+selectionToolbar.querySelector("[data-selection-edit]").addEventListener("click",()=>{
+  const row=[...selectedMessages].find(item=>item.isConnected);
+  if(!row?._tmmMessage)return;
+  setEditTarget(row._tmmMessage);
+  clearMessageSelection();
+});
 selectionToolbar.querySelector("[data-selection-reply]").addEventListener("click",()=>{
   const row=[...selectedMessages].find(item=>item.isConnected);
   if(!row?._tmmMessage)return;
@@ -955,7 +971,7 @@ async function jumpToRepliedMessage(messageId){
   let target=[...messageList.querySelectorAll(".message-row")].find(row=>row.dataset.messageId===messageId);
   if(!target&&sb&&navigator.onLine){
     const {data,error}=await sb.from("messages")
-      .select("id,client_message_id,conversation_id,sender_id,body,message_type,created_at,reply_to_message_id,reply_to_body,reply_to_sender_id,reply_to_message_type")
+      .select("id,client_message_id,conversation_id,sender_id,body,message_type,created_at,edited_at,reply_to_message_id,reply_to_body,reply_to_sender_id,reply_to_message_type")
       .eq("id",messageId).eq("conversation_id",activeConversation?.id||"").maybeSingle();
     if(!error&&data){
       let attachment=null;
@@ -972,6 +988,47 @@ async function jumpToRepliedMessage(messageId){
     target.classList.add("reply-highlight");
     window.setTimeout(()=>target.classList.remove("reply-highlight"),1300);
   }
+}
+function setEditTarget(message){
+  if(!message?.id||message.pending||message.sender_id!==currentUser?.id||message.message_type!=="text")return;
+  clearReplyTarget();
+  editTarget=message;
+  editComposerPreview.querySelector("span").textContent=message.body||"";
+  editComposerPreview.hidden=false;
+  messageInput.value=message.body||"";
+  messageInput.placeholder="Изменить сообщение...";
+  document.getElementById("attach-photo").disabled=true;
+  const sendButton=document.getElementById("send-message");
+  sendButton.textContent="✓";
+  sendButton.setAttribute("aria-label","Сохранить изменения");
+  messageInput.focus();
+  messageInput.setSelectionRange(messageInput.value.length,messageInput.value.length);
+}
+function clearEditTarget(clearInput=false){
+  editTarget=null;
+  editComposerPreview.hidden=true;
+  editComposerPreview.querySelector("span").textContent="";
+  messageInput.placeholder="Сообщение...";
+  document.getElementById("attach-photo").disabled=false;
+  const sendButton=document.getElementById("send-message");
+  sendButton.textContent="➤";
+  sendButton.setAttribute("aria-label","Отправить");
+  if(clearInput)messageInput.value="";
+}
+function applyMessageUpdate(message){
+  if(!message?.id)return;
+  const row=messageList.querySelector('[data-message-id="'+message.id+'"]');
+  if(!row)return;
+  const previous=row._tmmMessage||{};
+  row._tmmMessage={...previous,...message};
+  let body=row.querySelector(".message-body");
+  if(message.body){
+    if(!body){body=document.createElement("div");body.className="message-body";row.querySelector(".message-meta")?.before(body);}
+    body.textContent=message.body;
+  }else if(body)body.remove();
+  const meta=row.querySelector(".message-meta");
+  if(meta)meta.textContent=timeLabel(message.created_at||previous.created_at)+(message.edited_at?" · изменено":"")+(row._tmmMessage.sender_id===currentUser?.id?" · "+receiptLabel(row._tmmMessage.receipt):"");
+  cacheConversationMessage(row._tmmMessage);
 }
 function addMessageToView(message) {
   if (!messageList || !message) return;
@@ -1024,7 +1081,7 @@ function addMessageToView(message) {
   }
   const meta = document.createElement("div");
   meta.className = "message-meta";
-  meta.textContent = timeLabel(message.created_at) + (message.pending ? " · отправляется" : own ? " · " + receiptLabel(message.receipt) : "");
+  meta.textContent = timeLabel(message.created_at) + (message.edited_at ? " · изменено" : "") + (message.pending ? " · отправляется" : own ? " · " + receiptLabel(message.receipt) : "");
   bubble.append(meta);
   row.append(bubble);
   messageList.append(row);
@@ -1362,6 +1419,7 @@ async function openConversation(conversation,peer,skipQueueRetry=false) {
   clearMessageSelection();
   if(activeScreen!=="conversation")pushBackEntry();
   clearReplyTarget();
+  clearEditTarget(true);
   activeConversation=conversation;
   activePeer=peer;
   loadedMessages=new Map();
@@ -1388,7 +1446,7 @@ async function openConversation(conversation,peer,skipQueueRetry=false) {
     messageInput.blur();
     return;
   }
-  const {data,error}=await client.from("messages").select("id,client_message_id,conversation_id,sender_id,body,message_type,created_at,reply_to_message_id,reply_to_body,reply_to_sender_id,reply_to_message_type")
+  const {data,error}=await client.from("messages").select("id,client_message_id,conversation_id,sender_id,body,message_type,created_at,edited_at,reply_to_message_id,reply_to_body,reply_to_sender_id,reply_to_message_type")
     .eq("conversation_id",conversation.id).order("created_at",{ascending:true}).limit(50);
   if(error||client!==sb||currentUser?.id!==userId){
     if(!cachedMessages?.length)messageList.innerHTML='<p class="inline-error">Не удалось загрузить сообщения. Ранее сохранённая история, если она есть, остаётся доступной.</p>';
@@ -1436,6 +1494,12 @@ async function openConversation(conversation,peer,skipQueueRetry=false) {
         addMessageToView(message);
         cacheConversationMessage(message);
       }
+      refreshChats();
+    })
+    .on("postgres_changes",{event:"UPDATE",schema:"public",table:"messages",filter:"conversation_id=eq."+conversation.id},payload=>{
+      const updated=payload.new;
+      applyMessageUpdate(updated);
+      if(editTarget?.id===updated.id)editTarget={...editTarget,...updated};
       refreshChats();
     })
     .on("postgres_changes",{event:"INSERT",schema:"public",table:"message_receipts",filter:"conversation_id=eq."+conversation.id},payload=>{
@@ -1593,6 +1657,25 @@ messageForm?.addEventListener("submit",async event=>{
   if(!activeConversation||!currentUser)return;
   const body=messageInput.value.trim();
   if(!body)return;
+  if(editTarget){
+    const target=editTarget;
+    const sendButton=document.getElementById("send-message");
+    sendButton.disabled=true;
+    const {data,error}=await sb.from("messages")
+      .update({body,edited_at:new Date().toISOString()})
+      .eq("id",target.id).eq("sender_id",currentUser.id)
+      .select("id,client_message_id,conversation_id,sender_id,body,message_type,created_at,edited_at,reply_to_message_id,reply_to_body,reply_to_sender_id,reply_to_message_type")
+      .single();
+    sendButton.disabled=false;
+    if(error){
+      window.alert("Не удалось изменить сообщение. Проверь соединение и попробуй ещё раз.");
+      return;
+    }
+    applyMessageUpdate(data);
+    clearEditTarget(true);
+    refreshChats();
+    return;
+  }
   const reply=replyTarget?{reply_to_message_id:replyTarget.id,reply_to_body:replyTarget.message_type==="image"?"Фотография":(replyTarget.body||"Сообщение"),reply_to_sender_id:replyTarget.sender_id,reply_to_message_type:replyTarget.message_type}:{};
   const pending={client_message_id:crypto.randomUUID(),conversation_id:activeConversation.id,sender_id:currentUser.id,body,message_type:"text",created_at:new Date().toISOString(),...reply};
   messageInput.value="";
@@ -1609,7 +1692,7 @@ messageForm?.addEventListener("submit",async event=>{
     if(row)row.textContent="Не отправлено · повторим при соединении";
   }else{
     const row=messageList.querySelector(`[data-message-id="${pending.client_message_id}"]`);
-    if(row){row.dataset.messageId=data.id;row._tmmMessage=data;row.querySelector(".message-meta").textContent=timeLabel(data.created_at);}
+    if(row){row.dataset.messageId=data.id;row._tmmMessage=data;row.querySelector(".message-meta").textContent=timeLabel(data.created_at)+(data.edited_at?" · изменено":"");}
     loadedMessages.set(data.id,true);
   }
   refreshChats();
