@@ -42,6 +42,7 @@ const emailInput = document.getElementById("email");
 const formMessage = document.getElementById("form-message");
 const recoveryPanel = document.getElementById("recovery-panel");
 const recoveryEmail = document.getElementById("recovery-email");
+const recoveryComplete = document.getElementById("recovery-complete");
 let authMode = "login";
 let currentUser = null;
 let currentProfile = null;
@@ -61,6 +62,7 @@ function setAuthMode(mode) {
   emailField.hidden = !registering;
   document.getElementById("forgot-password").hidden = registering;
   recoveryPanel.hidden = true;
+  recoveryComplete.hidden = true;
   emailInput.required = registering;
   confirmPasswordField.hidden = !registering;
   confirmPasswordInput.required = registering;
@@ -216,6 +218,47 @@ document.getElementById("send-recovery").addEventListener("click", async () => {
     button.disabled = false;
   }
 });
+
+document.getElementById("update-password").addEventListener("click", async () => {
+  if (!sb) return;
+  const nextPassword = document.getElementById("new-password").value;
+  const repeatedPassword = document.getElementById("repeat-new-password").value;
+  if (nextPassword.length < 8) {
+    formMessage.textContent = "Новый пароль должен содержать минимум 8 символов.";
+    return;
+  }
+  if (nextPassword !== repeatedPassword) {
+    formMessage.textContent = "Пароли не совпадают.";
+    return;
+  }
+  const button = document.getElementById("update-password");
+  button.disabled = true;
+  const { error } = await sb.auth.updateUser({ password: nextPassword });
+  button.disabled = false;
+  if (error) {
+    formMessage.textContent = error.message || "Не удалось обновить пароль.";
+    return;
+  }
+  await sb.auth.signOut();
+  currentUser = null;
+  currentProfile = null;
+  recoveryComplete.hidden = true;
+  setAuthMode("login");
+  showAuthScreen();
+  formMessage.textContent = "Пароль обновлён. Теперь войди с новым паролем.";
+});
+
+if (sb) {
+  sb.auth.onAuthStateChange(event => {
+    if (event === "PASSWORD_RECOVERY") {
+      showAuthScreen();
+      recoveryPanel.hidden = true;
+      recoveryComplete.hidden = false;
+      formMessage.textContent = "Придумай новый пароль для аккаунта.";
+      document.getElementById("new-password").focus();
+    }
+  });
+}
 
 document.getElementById("sign-out").addEventListener("click", async () => {
   if (sb) await sb.auth.signOut();
