@@ -319,7 +319,7 @@ let suppressMessageClick = false;
 const selectionToolbar = document.createElement("div");
 selectionToolbar.className = "message-selection-toolbar";
 selectionToolbar.hidden = true;
-selectionToolbar.innerHTML = '<span class="selection-count">Выбрано: 0</span><button type="button" data-selection-copy>Копировать</button><button type="button" data-selection-delete>Удалить</button><button type="button" data-selection-cancel aria-label="Отменить выделение">Отмена</button>';
+selectionToolbar.innerHTML = '<span class="selection-count">Выбрано: 0</span><button type="button" data-selection-delete>Удалить</button><button type="button" data-selection-cancel aria-label="Отменить выделение">Отмена</button>';
 messageList.parentElement.insertBefore(selectionToolbar,messageList);
 function renderMessageSelection(){
   messageList.querySelectorAll(".message-row").forEach(row=>row.classList.toggle("selected",selectedMessages.has(row)));
@@ -338,21 +338,6 @@ function clearMessageSelection(){
   selectedMessages.clear();
   renderMessageSelection();
 }
-async function copySelectedMessages(){
-  const text=[...selectedMessages].filter(row=>row.isConnected).sort((a,b)=>{
-    const children=[...messageList.children];return children.indexOf(a)-children.indexOf(b);
-  }).map(row=>row.querySelector(".message-body")?.innerText||"").filter(Boolean).join("\n");
-  if(!text)return;
-  try{
-    if(navigator.clipboard?.writeText)await navigator.clipboard.writeText(text);
-    else{
-      const field=document.createElement("textarea");field.value=text;field.style.position="fixed";field.style.opacity="0";
-      document.body.append(field);field.select();document.execCommand("copy");field.remove();
-    }
-    clearMessageSelection();
-  }catch{}
-}
-selectionToolbar.querySelector("[data-selection-copy]").addEventListener("click",copySelectedMessages);
 selectionToolbar.querySelector("[data-selection-delete]").addEventListener("click",async()=>{
   const rows=[...selectedMessages].filter(row=>row.isConnected);
   if(!rows.length||rows.some(row=>row._tmmMessage?.sender_id!==currentUser?.id))return;
@@ -391,9 +376,8 @@ messageList.addEventListener("click",event=>{
   if(suppressMessageClick){suppressMessageClick=false;return;}
   if(selectedMessages.size)toggleMessageSelection(row);
 });
-messageList.addEventListener("contextmenu",event=>{
-  if(!event.target.closest(".message-row.selected .message-body"))event.preventDefault();
-});
+messageList.addEventListener("contextmenu",event=>event.preventDefault());
+messageList.addEventListener("selectstart",event=>event.preventDefault());
 
 
 function escapeHTML(value) {
