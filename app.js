@@ -980,9 +980,15 @@ async function notifyIncomingMessage(message) {
   if(countError)console.warn("TMM unread notification count failed:",countError.message);
   const unread=Number((counts||[]).find(item=>item.conversation_id===message.conversation_id)?.unread_count||1);
   const title=peer?.display_name || peer?.username || "Новое сообщение";
-  const body=unread===1
-    ?(message.message_type==="image"?"Отправил фотографию":"Новое сообщение")
-    :`${unread} новых сообщений`;
+  const pluralMessages=count=>{
+    const mod10=count%10,mod100=count%100;
+    if(mod10===1&&mod100!==11)return "новое сообщение";
+    if(mod10>=2&&mod10<=4&&(mod100<12||mod100>14))return "новых сообщения";
+    return "новых сообщений";
+  };
+  const messageText=typeof message.body==="string"?message.body.replace(/[\\s\\u0000-\\u001f]+/g," ").trim():"";
+  const preview=message.message_type==="image"?"Отправил фотографию":(messageText?messageText.slice(0,140):"Новое сообщение");
+  const body=unread>1?`${unread} ${pluralMessages(unread)}`:preview;
   const options={body,tag:"tmm-"+message.conversation_id,renotify:false,data:{url:"/",conversationId:message.conversation_id}};
   try{
     const registration="serviceWorker" in navigator
