@@ -167,7 +167,7 @@ authForm.addEventListener("submit", async event => {
       });
       if (error) throw error;
 
-      if(data.session){sb=targetClient;activeSlot=pendingSlot;addingAccount=false;await enterApp(data.user);}
+      if(data.session){sb=targetClient;activeSlot=pendingSlot;addingAccount=false;await enterApp(data.user);const cancelAdd=document.getElementById("cancel-add-account");if(cancelAdd)cancelAdd.hidden=true;document.querySelectorAll("[data-auth-mode]").forEach(tab=>tab.hidden=false);}
       else{
         formMessage.textContent = "Аккаунт создан. Проверь почту и подтверди адрес, затем войди по username.";
       }
@@ -616,8 +616,8 @@ function openAccountManager(){renderAccountManager();accountOverlay.hidden=false
 function beginAddAccount(usedSlots){
   const slot=[0,1,2].find(index=>!usedSlots.includes(index));if(slot===undefined)return;
   accountOverlay.hidden=true;pendingSlot=slot;addingAccount=true;setAuthMode("login");
-  document.querySelectorAll("[data-auth-mode]").forEach(tab=>tab.hidden=tab.dataset.authMode==="register");
-  authSubtitle.textContent="Войди в дополнительный аккаунт. Текущий останется сохранён.";
+  document.querySelectorAll("[data-auth-mode]").forEach(tab=>tab.hidden=false);
+  authSubtitle.textContent="Войди в существующий аккаунт или создай новый. Текущий аккаунт останется сохранён.";
   document.getElementById("cancel-add-account").hidden=false;
   formMessage.textContent="Добавляем аккаунт "+(usedSlots.length+1)+" из "+ACCOUNT_LIMIT+". Введи его username и пароль.";
   showAuthScreen();
@@ -625,13 +625,23 @@ function beginAddAccount(usedSlots){
 const cancelAddButton=document.createElement("button");cancelAddButton.type="button";cancelAddButton.id="cancel-add-account";cancelAddButton.textContent="Отмена";cancelAddButton.hidden=true;
 authForm.insertAdjacentElement("afterend",cancelAddButton);
 cancelAddButton.addEventListener("click",()=>{
-  addingAccount=false;cancelAddButton.hidden=true;document.querySelectorAll("[data-auth-mode]").forEach(tab=>tab.hidden=false);
+  addingAccount=false;pendingSlot=activeSlot;cancelAddButton.hidden=true;document.querySelectorAll("[data-auth-mode]").forEach(tab=>tab.hidden=false);
   if(currentUser)showScreen("profile");else showAuthScreen();setAuthMode("login");
 });
 const profileCard=document.querySelector(".profile-card");
 profileCard?.addEventListener("click",openAccountManager);
-profileCard?.addEventListener("pointerdown",()=>{profileCard._holdTimer=window.setTimeout(openAccountManager,450)});
-["pointerup","pointerleave","pointercancel"].forEach(name=>profileCard?.addEventListener(name,()=>window.clearTimeout(profileCard._holdTimer)));
+const profileNavItem=document.querySelector('.nav-item[data-go="profile"]');
+let profileHoldTimer=null,profileHoldTriggered=false;
+profileNavItem?.addEventListener("pointerdown",event=>{
+  if(event.pointerType==="mouse"&&event.button!==0)return;
+  profileHoldTriggered=false;
+  profileHoldTimer=window.setTimeout(()=>{profileHoldTriggered=true;openAccountManager();},550);
+});
+["pointerup","pointerleave","pointercancel"].forEach(name=>profileNavItem?.addEventListener(name,()=>window.clearTimeout(profileHoldTimer)));
+profileNavItem?.addEventListener("click",event=>{
+  if(profileHoldTriggered){event.preventDefault();event.stopImmediatePropagation();profileHoldTriggered=false;}
+},true);
+profileNavItem?.addEventListener("contextmenu",event=>event.preventDefault());
 accountOverlay.addEventListener("click",event=>{if(event.target===accountOverlay)accountOverlay.hidden=true});
 accountOverlay.querySelector(".account-close").addEventListener("click",()=>accountOverlay.hidden=true);
 document.addEventListener("keydown",event=>{if(event.key==="Escape")accountOverlay.hidden=true});
