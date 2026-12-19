@@ -469,7 +469,7 @@ async function refreshChats() {
     });
   });
 }
-async function openConversation(conversation,peer) {
+async function openConversation(conversation,peer,skipQueueRetry=false) {
   activeConversation=conversation;
   activePeer=peer;
   loadedMessages=new Map();
@@ -491,6 +491,7 @@ async function openConversation(conversation,peer) {
       refreshChats();
     }).subscribe();
   messageInput.focus();
+  if(!skipQueueRetry)await flushPendingMessages();
 }
 document.getElementById("back-to-chats")?.addEventListener("click",()=>showScreen("chats"));
 messageForm?.addEventListener("submit",async event=>{
@@ -526,7 +527,7 @@ async function flushPendingMessages(){
     if(error)remaining.push(item);
   }
   saveQueuedMessages(remaining);
-  if(activeConversation)openConversation(activeConversation,activePeer);
+  if(activeConversation)await openConversation(activeConversation,activePeer,true);
   refreshChats();
 }
 window.addEventListener("online",flushPendingMessages);
