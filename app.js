@@ -715,7 +715,10 @@ async function activateAccount(slot){
   sb=accountClients[slot];activeSlot=slot;pendingSlot=slot;
   try{localStorage.setItem(ACTIVE_ACCOUNT_KEY,String(slot))}catch{}
   const {data,error}=await sb.auth.getSession();
-  if(error||!data.session?.user){presencePaused=false;return;}
+  if(error||!data.session?.user){
+    currentUser=null;currentProfile=null;presencePaused=false;
+    setAuthMode("login");showAuthScreen();return;
+  }
   presencePaused=false;
   await enterApp(data.session.user);renderAccountManager();
 }
