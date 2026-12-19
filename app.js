@@ -1008,10 +1008,10 @@ async function notifyIncomingMessage(message) {
     }
     const previews=recent.filter(item=>!readIds.has(item.id)).reverse().map(item=>{
       if(item.message_type==="image")return "Отправил фотографию";
-      const value=typeof item.body==="string"?item.body.replace(/[\\s\\u0000-\\u001f]+/g," ").trim():"";
+      const value=typeof item.body==="string"?item.body.replace(/[\s\u0000-\u001f]+/g," ").trim():"";
       return value?value.slice(0,140):"Новое сообщение";
     });
-    body=previews.length?previews.join("\\n"):"Новое сообщение";
+    body=previews.length?previews.join("\n"):"Новое сообщение";
   }
   const options={body,tag:"tmm-"+message.conversation_id,renotify:false,data:{url:"/",conversationId:message.conversation_id}};
   try{
