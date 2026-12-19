@@ -1,4 +1,5 @@
 import { mkdir, copyFile, cp } from "node:fs/promises";
+import { build } from "esbuild";
 
 const files = [
   "index.html",
@@ -13,7 +14,17 @@ for (const file of files) {
   await copyFile(file, `www/${file}`);
 }
 
+// Bundle the native Capacitor Push Notifications bridge for the static WebView app.
+await build({
+  entryPoints: ["push.js"],
+  outfile: "www/push.js",
+  bundle: true,
+  format: "esm",
+  platform: "browser",
+  target: ["es2020"],
+});
+
 // Wallpaper images must be bundled into the Android WebView assets.
 await cp("assets", "www/assets", { recursive: true });
 
-console.log("TMM web assets and wallpapers copied to www/");
+console.log("TMM web assets, native push bridge and wallpapers copied to www/");
