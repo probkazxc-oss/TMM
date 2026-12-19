@@ -103,7 +103,7 @@ Deno.serve(async (request: Request) => {
     return new Response("Method not allowed", { status: 405, headers: corsHeaders });
   }
 
-  const suppliedApiKey = request.headers.get("apikey") || "";
+  const suppliedApiKey = request.headers.get("apikey") || "";\n  const authorization = request.headers.get("authorization") || "";\n  const bearerKey = authorization.toLowerCase().startsWith("bearer ") ? authorization.slice(7).trim() : "";
   let configuredSecretKeys: Record<string, string> = {};
   try {
     configuredSecretKeys = JSON.parse(Deno.env.get("SUPABASE_SECRET_KEYS") || "{}");
@@ -114,7 +114,7 @@ Deno.serve(async (request: Request) => {
     Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "",
     ...Object.values(configuredSecretKeys),
   ].filter(Boolean);
-  if (!suppliedApiKey || !acceptedKeys.includes(suppliedApiKey)) {
+  if (![suppliedApiKey, bearerKey].some((key) => key && acceptedKeys.includes(key))) {
     return new Response("Unauthorized", { status: 401, headers: corsHeaders });
   }
 
