@@ -878,7 +878,7 @@ async function openConversation(conversation,peer,skipQueueRetry=false) {
       }
       refreshChats();
     }).subscribe();
-  messageInput.focus();
+  messageInput.blur();
   if(!skipQueueRetry)await flushPendingMessages();
 }
 function leaveConversation() {
