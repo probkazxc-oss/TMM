@@ -310,8 +310,9 @@ function saveQueuedMessages(items) {
 function addMessageToView(message) {
   if (!messageList || !message) return;
   const id = message.id || message.client_message_id;
-  if (id && loadedMessages.has(id)) return;
+  if ((message.client_message_id && loadedMessages.has(message.client_message_id)) || (id && loadedMessages.has(id))) return;
   if (id) loadedMessages.set(id, true);
+  if (message.client_message_id) loadedMessages.set(message.client_message_id, true);
   const own = message.sender_id === currentUser?.id;
   const row = document.createElement("div");
   row.className = "message-row " + (own ? "outgoing" : "incoming");
