@@ -85,6 +85,11 @@ function setAuthMode(mode) {
 document.querySelectorAll("[data-auth-mode]").forEach(tab => {
   tab.addEventListener("click", () => setAuthMode(tab.dataset.authMode));
 });
+document.querySelector(".auth-tabs")?.addEventListener("click", event => {
+  const tab=event.target.closest("[data-auth-mode]");
+  if(!tab||tab.hidden||tab.disabled)return;
+  setAuthMode(tab.dataset.authMode);
+});
 
 function setBusy(busy) {
   authSubmit.disabled = busy;
@@ -616,7 +621,15 @@ function openAccountManager(){renderAccountManager();accountOverlay.hidden=false
 function beginAddAccount(usedSlots){
   const slot=[0,1,2].find(index=>!usedSlots.includes(index));if(slot===undefined)return;
   accountOverlay.hidden=true;pendingSlot=slot;addingAccount=true;setAuthMode("login");
-  document.querySelectorAll("[data-auth-mode]").forEach(tab=>tab.hidden=false);
+  document.querySelectorAll("[data-auth-mode]").forEach(tab=>{
+    tab.hidden=false;
+    tab.disabled=false;
+    tab.style.display="block";
+    tab.style.visibility="visible";
+    tab.style.opacity="1";
+    tab.style.pointerEvents="auto";
+    if(tab.dataset.authMode==="register")tab.textContent="Зарегистрироваться";
+  });
   authSubtitle.textContent="Войди в существующий аккаунт или создай новый. Текущий аккаунт останется сохранён.";
   document.getElementById("cancel-add-account").hidden=false;
   formMessage.textContent="Добавляем аккаунт "+(usedSlots.length+1)+" из "+ACCOUNT_LIMIT+". Введи его username и пароль.";
