@@ -177,7 +177,7 @@ async function releasePresence(user=currentUser,client=sb) {
   if(!client||!user)return false;
   return enqueuePresenceTask(user.id,async()=>{
     const {data,error}=await client.from("profiles")
-      .update({presence_status:"Не в сети"})
+      .update({presence_status:"Не в сети",last_seen_at:new Date().toISOString()})
       .eq("id",user.id)
       .select("id,presence_status")
       .maybeSingle();
