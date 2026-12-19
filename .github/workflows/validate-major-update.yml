@@ -76,6 +76,22 @@ jobs:
                           }
                       }
                   });
+              }
+              @Override
+              protected void onPause() {
+                  android.webkit.WebView webView = getBridge() != null ? getBridge().getWebView() : null;
+                  if (webView != null) {
+                      webView.evaluateJavascript("window.dispatchEvent(new Event('tmm-native-background'));", null);
+                  }
+                  super.onPause();
+              }
+              @Override
+              protected void onResume() {
+                  super.onResume();
+                  android.webkit.WebView webView = getBridge() != null ? getBridge().getWebView() : null;
+                  if (webView != null) {
+                      webView.evaluateJavascript("window.dispatchEvent(new Event('tmm-native-foreground'));", null);
+                  }
               }"""
           if "getOnBackPressedDispatcher().addCallback(this" not in s:
               if marker not in s:
