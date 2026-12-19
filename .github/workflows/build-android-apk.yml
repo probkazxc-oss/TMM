@@ -83,10 +83,20 @@ jobs:
               if "    buildTypes {" not in s:
                   raise SystemExit("Could not find buildTypes block in app/build.gradle")
               s = s.replace("    buildTypes {", signing + "    buildTypes {", 1)
-          if "signingConfig signingConfigs.release" not in s:
-              if "        release {" not in s:
-                  raise SystemExit("Could not find release build type in app/build.gradle")
-              s = s.replace("        release {", "        release {\n            signingConfig signingConfigs.release", 1)
+          build_types_pos = s.find("    buildTypes {")
+          if build_types_pos < 0:
+              raise SystemExit("Could not find buildTypes block in app/build.gradle")
+          before = s[:build_types_pos]
+          build_types = s[build_types_pos:]
+          if "signingConfig signingConfigs.release" not in build_types:
+              if "        release {" not in build_types:
+                  raise SystemExit("Could not find release build type inside buildTypes")
+              build_types = build_types.replace(
+                  "        release {",
+                  "        release {\\n            signingConfig signingConfigs.release",
+                  1
+              )
+          s = before + build_types
           p.write_text(s)
           PY
 
