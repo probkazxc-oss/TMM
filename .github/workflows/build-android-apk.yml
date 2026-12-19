@@ -93,7 +93,7 @@ jobs:
                   raise SystemExit("Could not find release build type inside buildTypes")
               build_types = build_types.replace(
                   "        release {",
-                  "        release {\\n            signingConfig signingConfigs.release",
+                  "        release {\n            signingConfig signingConfigs.release",
                   1
               )
           s = before + build_types
