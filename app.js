@@ -122,6 +122,7 @@ async function enterApp(user) {
   showScreen("chats");renderAccountManager();
   await updatePresence();
   await refreshChats();
+  await setupInboxRealtime();
   flushPendingMessages();
 }
 
@@ -348,6 +349,8 @@ document.getElementById("sign-out").addEventListener("click",async()=>{
   if(sb)await sb.auth.signOut();
   const records=readAccountRecords();delete records[leavingSlot];writeAccountRecords(records);
   currentUser=null;currentProfile=null;
+  if(inboxChannel&&sb)await sb.removeChannel(inboxChannel);
+  inboxChannel=null;
   if(messageChannel&&sb)await sb.removeChannel(messageChannel);
   messageChannel=null;activeConversation=null;
   const remaining=[];
@@ -367,6 +370,7 @@ const messageInput = document.getElementById("message-input");
 let activeConversation = null;
 let activePeer = null;
 let messageChannel = null;
+let inboxChannel = null;
 let contactSearchTimer = null;
 let chatRefreshTimer = null;
 let loadedMessages = new Map();
@@ -507,14 +511,22 @@ async function markIncomingReceipts(messages, markRead = false) {
   if (!sb || !currentUser || !messages?.length) return;
   const incoming = messages.filter(message => message?.id && message.sender_id !== currentUser.id);
   if (!incoming.length) return;
+  const ids=incoming.map(message=>message.id);
+  const {data:existing}=await sb.from("message_receipts")
+    .select("message_id,delivered_at,read_at")
+    .eq("user_id",currentUser.id).in("message_id",ids);
+  const existingMap=new Map((existing||[]).map(item=>[item.message_id,item]));
   const now = new Date().toISOString();
-  const rows = incoming.map(message => ({
-    message_id: message.id,
-    conversation_id: message.conversation_id,
-    user_id: currentUser.id,
-    delivered_at: now,
-    read_at: markRead ? now : null
-  }));
+  const rows = incoming.map(message => {
+    const previous=existingMap.get(message.id);
+    return {
+      message_id: message.id,
+      conversation_id: message.conversation_id,
+      user_id: currentUser.id,
+      delivered_at: previous?.delivered_at || now,
+      read_at: markRead ? (previous?.read_at || now) : previous?.read_at || null
+    };
+  });
   const {error} = await sb.from("message_receipts").upsert(rows,{onConflict:"message_id,user_id"});
   if (error) console.warn("TMM receipt update failed:",error.message);
 }
@@ -553,6 +565,23 @@ async function notifyIncomingMessage(message) {
   const title=peer?.display_name || peer?.username || "Новое сообщение";
   const body=message.message_type==="image" ? "Отправил фотографию" : "Новое сообщение";
   try { new Notification(title,{body,tag:"tmm-"+message.conversation_id}); } catch {}
+}
+async function setupInboxRealtime() {
+  if(!sb||!currentUser)return;
+  const client=sb,user=currentUser;
+  if(inboxChannel) await client.removeChannel(inboxChannel);
+  inboxChannel=client.channel("tmm-inbox-"+user.id)
+    .on("postgres_changes",{
+      event:"INSERT",schema:"public",table:"messages",
+      filter:"sender_id=neq."+user.id
+    },async payload=>{
+      if(sb!==client||currentUser?.id!==user.id)return;
+      const isOpen=activeConversation?.id===payload.new.conversation_id
+        && document.visibilityState==="visible";
+      await markIncomingReceipts([payload.new],isOpen);
+      if(!isOpen) await notifyIncomingMessage(payload.new);
+      refreshChats();
+    }).subscribe();
 }
 
 function renderContactResults(profiles) {
@@ -936,6 +965,8 @@ async function activateAccount(slot){
   if(slot===activeSlot)return;
   presencePaused=true;
   if(currentUser){const released=await releasePresence(currentUser,sb);if(!released){presencePaused=false;accountOverlay.hidden=false;window.alert("Не удалось подтвердить выход с текущего аккаунта. Проверь интернет и попробуй ещё раз.");return;}}
+  if(inboxChannel&&sb)await sb.removeChannel(inboxChannel);
+  inboxChannel=null;
   if(messageChannel&&sb)await sb.removeChannel(messageChannel);
   messageChannel=null;activeConversation=null;activePeer=null;loadedMessages=new Map();
   sb=accountClients[slot];activeSlot=slot;pendingSlot=slot;
