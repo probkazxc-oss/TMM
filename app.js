@@ -20,11 +20,10 @@ function pushBackEntry() {
 }
 
 function showScreen(name) {
-  if (name === "conversation") {
-    if (activeScreen !== "conversation") lastSectionBeforeConversation = activeScreen;
-  } else {
-    activeScreen = name;
+  if (name === "conversation" && activeScreen !== "conversation") {
+    lastSectionBeforeConversation = activeScreen;
   }
+  activeScreen = name;
   authScreen.classList.remove("active");
   screens.forEach(screen => screen.classList.toggle("active", screen.dataset.screen === name));
   navItems.forEach(item => item.classList.toggle("selected", item.dataset.go === name));
