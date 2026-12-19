@@ -56,6 +56,27 @@ jobs:
           mkdir -p android/app
           cp google-services.json android/app/google-services.json
 
+      - name: Configure Firebase Cloud Messaging Gradle plugin
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          root = Path("android/build.gradle")
+          app = Path("android/app/build.gradle")
+          root_text = root.read_text()
+          app_text = app.read_text()
+          plugin_classpath = "classpath 'com.google.gms:google-services:4.4.2'"
+          if plugin_classpath not in root_text:
+              marker = "dependencies {"
+              if marker not in root_text:
+                  raise SystemExit("Could not find root Gradle dependencies block")
+              root_text = root_text.replace(marker, marker + "\\n        " + plugin_classpath, 1)
+          if "com.google.gms.google-services" not in app_text:
+              app_text += "\\n\\napply plugin: 'com.google.gms.google-services'\\n"
+          root.write_text(root_text)
+          app.write_text(app_text)
+          print("Configured Google Services Gradle plugin")
+          PY
+
       - name: Disable native WebView long-press selection
         run: |
           python3 - <<'PY'
