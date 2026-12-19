@@ -80,6 +80,50 @@ let authMode = "login";
 let currentUser = null;
 let currentProfile = null;
 
+const PUSH_DEVICE_ID_KEY = "tmm-push-device-id-v1";
+function getPushDeviceId(){
+  let id="";
+  try{id=localStorage.getItem(PUSH_DEVICE_ID_KEY)||"";}catch{}
+  if(!id){
+    id=globalThis.crypto?.randomUUID?.()||("tmm-"+Date.now().toString(36)+"-"+Math.random().toString(36).slice(2));
+    try{localStorage.setItem(PUSH_DEVICE_ID_KEY,id);}catch{}
+  }
+  return id;
+}
+async function saveNativePushToken(token){
+  if(!token)return;
+  const deviceId=getPushDeviceId();
+  for(let slot=0;slot<accountClients.length;slot++){
+    const client=accountClients[slot];
+    if(!client)continue;
+    try{
+      const {data,error}=await client.auth.getSession();
+      const user=data?.session?.user;
+      if(error||!user)continue;
+      const result=await client.from("push_devices").upsert({
+        user_id:user.id,
+        device_id:deviceId,
+        platform:"android",
+        fcm_token:token,
+        updated_at:new Date().toISOString()
+      },{onConflict:"user_id,device_id"});
+      if(result.error)console.warn("TMM push token save failed for account slot",slot,result.error.message);
+    }catch(error){console.warn("TMM push token registration failed:",error?.message||error);}
+  }
+}
+async function removeNativePushDevice(user,client){
+  if(!user||!client||!navigator.onLine)return;
+  const {error}=await client.from("push_devices").delete()
+    .eq("user_id",user.id).eq("device_id",getPushDeviceId());
+  if(error)console.warn("TMM push device cleanup failed:",error.message);
+}
+function startNativePushRegistration(){
+  if(window.TMMPush?.register)window.TMMPush.register();
+}
+window.tmmPushTokenHandler=saveNativePushToken;
+window.addEventListener("tmm-push-ready",startNativePushRegistration);
+
+
 function setAuthMode(mode) {
   authMode = mode;
   const registering = mode === "register";
@@ -293,6 +337,7 @@ document.getElementById("remove-avatar-button")?.addEventListener("click",async(
 
 async function enterApp(user) {
   currentUser=user;
+  startNativePushRegistration();
   currentProfile=null;
   const meta=user.user_metadata||{};
   const records=readAccountRecords();
@@ -564,6 +609,7 @@ document.getElementById("update-password").addEventListener("click", async () =>
     formMessage.textContent="Не удалось подтвердить выход с аккаунта. Пароль уже обновлён, но сеанс оставлен активным. Проверь интернет.";
     return;
   }
+  await removeNativePushDevice(currentUser,sb);
   await sb.auth.signOut();
   currentUser = null;
   currentProfile = null;
@@ -595,6 +641,7 @@ document.getElementById("sign-out").addEventListener("click",async()=>{
     window.alert("Не удалось подтвердить выход с аккаунта. Проверь интернет и повтори попытку.");
     return;
   }
+  if(sb)await removeNativePushDevice(currentUser,sb);
   if(sb)await sb.auth.signOut();
   const records=readAccountRecords();delete records[leavingSlot];writeAccountRecords(records);
   currentUser=null;currentProfile=null;
@@ -1272,6 +1319,31 @@ async function openConversation(conversation,peer,skipQueueRetry=false) {
   messageInput.blur();
   if(!skipQueueRetry)await flushPendingMessages();
 }
+window.addEventListener("tmm-native-push-open",async event=>{
+  const data=event.detail||{};
+  const conversationId=data.conversationId;
+  const recipientId=data.userId;
+  if(!conversationId)return;
+  if(recipientId&&currentUser?.id!==recipientId){
+    for(let slot=0;slot<accountClients.length;slot++){
+      const result=await accountClients[slot]?.auth.getSession();
+      if(result?.data?.session?.user?.id===recipientId){
+        await activateAccount(slot);
+        break;
+      }
+    }
+  }
+  if(!sb||!currentUser||!navigator.onLine)return;
+  const client=sb,user=currentUser;
+  const {data:conversation,error}=await client.from("conversations")
+    .select("id,participant_a,participant_b").eq("id",conversationId).maybeSingle();
+  if(error||!conversation||client!==sb||currentUser?.id!==user.id)return;
+  const peerId=conversation.participant_a===user.id?conversation.participant_b:conversation.participant_a;
+  const {data:peer}=await client.from("profile_directory")
+    .select("id,username,display_name,avatar_path,status,last_seen_at")
+    .eq("id",peerId).maybeSingle();
+  if(peer&&client===sb&&currentUser?.id===user.id)await openConversation(conversation,peer);
+});
 function leaveConversation() {
   const destination = lastSectionBeforeConversation || "chats";
   if (messageChannel && sb) {
