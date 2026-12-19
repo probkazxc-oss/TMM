@@ -118,6 +118,9 @@ async function removeNativePushDevice(user,client){
   if(error)console.warn("TMM push device cleanup failed:",error.message);
 }
 function startNativePushRegistration(){
+  // Do not register before an account session is ready: FCM may return
+  // immediately and the token would otherwise be lost before login.
+  if(!currentUser)return;
   if(window.TMMPush?.register)window.TMMPush.register();
 }
 window.tmmPushTokenHandler=saveNativePushToken;
