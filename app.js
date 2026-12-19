@@ -1342,12 +1342,13 @@ async function openPersonProfile(userId,knownProfile=null){
   });
 }
 document.addEventListener("click",event=>{
-  const target=event.target.closest("[data-view-profile]");
+  const target=event.target instanceof Element ? event.target.closest("[data-view-profile]") : null;
   if(!target)return;
   event.preventDefault();
   event.stopPropagation();
+  event.stopImmediatePropagation();
   openPersonProfile(target.dataset.viewProfile);
-});
+},true);
 personProfileClose?.addEventListener("click",closePersonProfile);
 personProfileModal?.addEventListener("click",event=>{
   if(event.target===personProfileModal)closePersonProfile();
@@ -1355,9 +1356,8 @@ personProfileModal?.addEventListener("click",event=>{
 document.addEventListener("keydown",event=>{
   if(event.key==="Escape"&&personProfileModal&&!personProfileModal.hidden)closePersonProfile();
 });
-document.querySelector(".conversation-person")?.addEventListener("click",()=>{
-  if(activePeer?.id)openPersonProfile(activePeer.id,activePeer);
-});
+// The conversation header uses the same capture-phase profile handler as contact and chat rows.
+
 
 async function startConversation(peerId) {
   if (!sb || !currentUser || !peerId || peerId === currentUser.id) return;
@@ -1499,6 +1499,7 @@ async function openConversation(conversation,peer,skipQueueRetry=false) {
   if(editTarget){clearEditTarget(true);messageInput.value="";}
   activeConversation=conversation;
   activePeer=peer;
+  document.querySelector(".conversation-person")?.setAttribute("data-view-profile",peer.id);
   loadedMessages=new Map();
   document.getElementById("conversation-name").textContent=peer.display_name||peer.username;
   document.getElementById("conversation-status").textContent=peer.status||"Не в сети";
