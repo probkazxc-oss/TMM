@@ -125,34 +125,41 @@ async function enterApp(user) {
   flushPendingMessages();
 }
 
-let presencePaused=false,presenceUpdateInFlight=null,presenceReleaseInFlight=null;
+let presencePaused=false;
+const presenceQueues=new Map();
+function enqueuePresenceTask(userId,task){
+  const previous=presenceQueues.get(userId)||Promise.resolve();
+  const next=previous.catch(()=>{}).then(task);
+  presenceQueues.set(userId,next);
+  return next.finally(()=>{if(presenceQueues.get(userId)===next)presenceQueues.delete(userId);});
+}
 async function updatePresence() {
   const client=sb,user=currentUser;
-  if (presencePaused || !client || !user || !navigator.onLine || document.visibilityState === "hidden") return;
-  const releasing=presenceReleaseInFlight;
-  if(releasing?.userId===user.id)try{await releasing.promise;}catch{}
-  if(presencePaused||sb!==client||currentUser?.id!==user.id||!navigator.onLine||document.visibilityState==="hidden")return;
-  const request=client.from("profiles")
-    .update({ presence_status:"В сети", last_seen_at:new Date().toISOString() })
-    .eq("id", user.id);
-  const pending={userId:user.id,promise:request};
-  presenceUpdateInFlight=pending;
-  try { await request; }
-  finally { if(presenceUpdateInFlight===pending)presenceUpdateInFlight=null; }
+  if(presencePaused||!client||!user||!navigator.onLine||document.visibilityState==="hidden")return;
+  return enqueuePresenceTask(user.id,async()=>{
+    if(presencePaused||sb!==client||currentUser?.id!==user.id||!navigator.onLine||document.visibilityState==="hidden")return;
+    const {error}=await client.from("profiles")
+      .update({presence_status:"В сети",last_seen_at:new Date().toISOString()})
+      .eq("id",user.id);
+    if(error)console.warn("TMM presence heartbeat failed:",error.message);
+  });
 }
 async function releasePresence(user=currentUser,client=sb) {
-  if(!client||!user)return;
-  const existing=presenceReleaseInFlight;
-  if(existing?.userId===user.id){try{await existing.promise;}catch{}return;}
-  const task=(async()=>{
-    const pending=presenceUpdateInFlight;
-    if(pending?.userId===user.id)try{await pending.promise;}catch{}
-    await client.from("profiles").update({presence_status:"Не в сети"}).eq("id",user.id);
-  })();
-  const marker={userId:user.id,promise:task};
-  presenceReleaseInFlight=marker;
-  try{await task;}catch{}
-  finally{if(presenceReleaseInFlight===marker)presenceReleaseInFlight=null;}
+  if(!client||!user)return false;
+  return enqueuePresenceTask(user.id,async()=>{
+    const {data,error}=await client.from("profiles")
+      .update({presence_status:"Не в сети"})
+      .eq("id",user.id)
+      .select("id,presence_status")
+      .maybeSingle();
+    if(error){
+      console.warn("TMM presence release failed:",error.message);
+      return false;
+    }
+    const confirmed=data?.presence_status==="Не в сети";
+    if(!confirmed)console.warn("TMM presence release was not confirmed for:",user.id);
+    return confirmed;
+  });
 }
 
 authForm.addEventListener("submit", async event => {
