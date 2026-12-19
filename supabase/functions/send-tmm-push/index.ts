@@ -224,7 +224,7 @@ Deno.serve(async (request: Request) => {
             : "";
           return value ? value.slice(0, 140) : "Новое сообщение";
         });
-      body = previews.length ? previews.join("\\n") : "Новое сообщение";
+      body = previews.length ? previews.join("\n") : "Новое сообщение";
     }
     const accessToken = await getFcmAccessToken(serviceAccount);
     const endpoint = "https://fcm.googleapis.com/v1/projects/" +
