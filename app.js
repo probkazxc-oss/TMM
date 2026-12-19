@@ -243,6 +243,7 @@ authForm.addEventListener("submit", async event => {
       document.querySelectorAll("[data-auth-mode]").forEach(tab=>tab.hidden=false);
     }
   } catch (error) {
+    presencePaused=false;
     const message = error?.message || "Что-то пошло не так. Попробуй ещё раз.";
     if (message.toLowerCase().includes("duplicate key") || message.toLowerCase().includes("profiles_username_lower_uidx")) {
       formMessage.textContent = "Этот username уже занят. Придумай другой.";
@@ -308,7 +309,11 @@ document.getElementById("update-password").addEventListener("click", async () =>
     return;
   }
   presencePaused=true;
-  if(currentUser)await releasePresence(currentUser,sb);
+  if(currentUser&&!(await releasePresence(currentUser,sb))){
+    presencePaused=false;
+    formMessage.textContent="Не удалось подтвердить выход с аккаунта. Пароль уже обновлён, но сеанс оставлен активным. Проверь интернет.";
+    return;
+  }
   await sb.auth.signOut();
   currentUser = null;
   currentProfile = null;
@@ -335,7 +340,11 @@ accountClients.forEach((client,slot)=>{
 document.getElementById("sign-out").addEventListener("click",async()=>{
   const leavingSlot=activeSlot;
   presencePaused=true;
-  if(currentUser)await releasePresence(currentUser,sb);
+  if(currentUser&&!(await releasePresence(currentUser,sb))){
+    presencePaused=false;
+    window.alert("Не удалось подтвердить выход с аккаунта. Проверь интернет и повтори попытку.");
+    return;
+  }
   if(sb)await sb.auth.signOut();
   const records=readAccountRecords();delete records[leavingSlot];writeAccountRecords(records);
   currentUser=null;currentProfile=null;
