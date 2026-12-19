@@ -920,11 +920,20 @@ async function notifyIncomingMessage(message) {
   if(viewingConversation)return;
   const enabled=await loadChatSettings(message.conversation_id);
   if(!enabled || !("Notification" in window) || Notification.permission!=="granted") return;
-  const {data:peer}=await sb.from("profile_directory")
-    .select("display_name,username").eq("id",message.sender_id).maybeSingle();
+  const client=sb,user=currentUser;
+  if(!client||!user)return;
+  const [{data:peer},{data:counts,error:countError}]=await Promise.all([
+    client.from("profile_directory").select("display_name,username").eq("id",message.sender_id).maybeSingle(),
+    client.rpc("get_tmm_unread_counts")
+  ]);
+  if(client!==sb||currentUser?.id!==user.id)return;
+  if(countError)console.warn("TMM unread notification count failed:",countError.message);
+  const unread=Number((counts||[]).find(item=>item.conversation_id===message.conversation_id)?.unread_count||1);
   const title=peer?.display_name || peer?.username || "Новое сообщение";
-  const body=message.message_type==="image" ? "Отправил фотографию" : "Новое сообщение";
-  const options={body,tag:"tmm-"+message.conversation_id,data:{url:"/"}};
+  const body=unread===1
+    ?(message.message_type==="image"?"Отправил фотографию":"Новое сообщение")
+    :`${unread} новых сообщений`;
+  const options={body,tag:"tmm-"+message.conversation_id,renotify:false,data:{url:"/",conversationId:message.conversation_id}};
   try{
     const registration="serviceWorker" in navigator
       ? await navigator.serviceWorker.getRegistration().catch(()=>null)
@@ -1050,7 +1059,17 @@ async function startConversation(peerId) {
   await openConversation(conversation,peer);
   await refreshChats();
 }
+function updateNavUnreadBadge(total){
+  const badge=document.getElementById("nav-unread-count");
+  if(!badge)return;
+  const count=Math.max(0,Number(total)||0);
+  badge.textContent=count>99?"99+":String(count);
+  badge.hidden=count===0;
+  badge.setAttribute("aria-label",count+` непрочитанных сообщений`);
+}
 function renderChatRows(items){
+  const total=(items||[]).reduce((sum,item)=>sum+Math.max(0,Number(item.unreadCount)||0),0);
+  updateNavUnreadBadge(total);
   if(!items?.length){
     chatList.innerHTML='<div class="empty-state"><div class="empty-icon">✉</div><h2>Пока тихо</h2><p>Когда появятся диалоги, они будут здесь.</p><button class="primary-button" data-go="contacts">Найти человека</button></div>';
     chatList.querySelector("[data-go=contacts]")?.addEventListener("click",()=>showScreen("contacts"));
@@ -1058,10 +1077,11 @@ function renderChatRows(items){
   }
   chatList.innerHTML=items.map(item=>{
     const c=item.conversation,peer=item.peer||{id:c.participant_a===currentUser.id?c.participant_b:c.participant_a,username:"пользователь",display_name:"Пользователь",status:"Не в сети"},last=item.last;
+    const unread=Math.max(0,Number(item.unreadCount)||0);
     return `<button class="chat-row" type="button" data-open-chat="${c.id}" data-peer-id="${peer.id}">
 ${avatarMarkup(peer,"person-avatar")}
       <span class="chat-row-main"><b>${escapeHTML(peer.display_name||peer.username)}</b><small>${escapeHTML(last?.message_type==="image"?"📷 Фотография":(last?.body||"Начните общение"))}</small></span>
-      <span class="chat-row-meta"><small>${escapeHTML(peer.status||"Не в сети")}</small><time>${escapeHTML(timeLabel(last?.created_at))}</time></span>
+      <span class="chat-row-meta"><small>${escapeHTML(peer.status||"Не в сети")}</small><time>${escapeHTML(timeLabel(last?.created_at))}</time>${unread?'<span class="unread-badge" aria-label="'+unread+' непрочитанных">'+(unread>99?'99+':unread)+'</span>':''}</span>
     </button>`;
   }).join("");
   chatList.querySelectorAll("[data-open-chat]").forEach(button=>{
@@ -1084,10 +1104,13 @@ async function refreshChats(options={}){
   if(error||client!==sb||currentUser?.id!==userId)return;
   if(!conversations?.length){await writeTmmCache("chatLists",userId,[]);renderChatRows([]);return;}
   const peerIds=[...new Set(conversations.map(c=>c.participant_a===userId?c.participant_b:c.participant_a))];
-  let [{data:peers,error:peersError},{data:messages}]=await Promise.all([
+  let [{data:peers,error:peersError},{data:messages},{data:unreadRows,error:unreadError}]=await Promise.all([
     client.from("profile_directory").select("id,username,display_name,avatar_path,status,last_seen_at").in("id",peerIds),
-    client.from("messages").select("id,conversation_id,sender_id,body,message_type,created_at").in("conversation_id",conversations.map(c=>c.id)).order("created_at",{ascending:false}).limit(100)
+    client.from("messages").select("id,conversation_id,sender_id,body,message_type,created_at").in("conversation_id",conversations.map(c=>c.id)).order("created_at",{ascending:false}).limit(100),
+    client.rpc("get_tmm_unread_counts")
   ]);
+  if(unreadError)console.warn("TMM unread counts load failed:",unreadError.message);
+  const unreadMap=new Map((unreadRows||[]).map(row=>[row.conversation_id,Number(row.unread_count)||0]));
   if(peersError||!peers?.length){
     console.warn("TMM profile directory lookup failed:",peersError?.message||"no peer profiles returned");
     const fallback=await client.from("profiles").select("id,username,display_name,avatar_path,presence_status,last_seen_at,show_online_status,show_last_seen").in("id",peerIds);
@@ -1101,7 +1124,7 @@ async function refreshChats(options={}){
   if(client!==sb||currentUser?.id!==userId)return;
   const peerMap=new Map((peers||[]).map(p=>[p.id,p]));
   const lastMap=new Map();(messages||[]).forEach(m=>{if(!lastMap.has(m.conversation_id))lastMap.set(m.conversation_id,m);});
-  const items=conversations.map(c=>{const peerId=c.participant_a===userId?c.participant_b:c.participant_a;return{conversation:c,peer:peerMap.get(peerId)||{id:peerId,username:"пользователь",display_name:"Пользователь",status:"Не в сети"},last:lastMap.get(c.id)||null};})
+  const items=conversations.map(c=>{const peerId=c.participant_a===userId?c.participant_b:c.participant_a;return{conversation:c,peer:peerMap.get(peerId)||{id:peerId,username:"пользователь",display_name:"Пользователь",status:"Не в сети"},last:lastMap.get(c.id)||null,unreadCount:unreadMap.get(c.id)||0};})
     .sort((a,b)=>new Date(b.last?.created_at||b.conversation.created_at)-new Date(a.last?.created_at||a.conversation.created_at));
   await writeTmmCache("chatLists",userId,items);
   renderChatRows(items);
@@ -1186,6 +1209,7 @@ async function openConversation(conversation,peer,skipQueueRetry=false) {
   messageList.innerHTML="";
   completeMessages.forEach(message=>addMessageToView(message));
   await Promise.all([markIncomingReceipts(messages,true),settingsPromise]);
+  await refreshChats();
   queuedMessages().filter(m=>m.conversation_id===conversation.id).forEach(m=>addMessageToView({...m,pending:true}));
   if(messageChannel) await sb.removeChannel(messageChannel);
   messageChannel=sb.channel("tmm-chat-"+conversation.id)
