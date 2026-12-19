@@ -118,14 +118,33 @@
       </section>
 
       <section class="screen" data-screen="profile">
-        <div class="section-heading"><div><p class="eyebrow">ТВОЙ АККАУНТ</p><h1>Профиль</h1></div></div>
+        <div class="section-heading"><div><p class="eyebrow">ТВОЙ АККАУНТ</p><h1>Профиль и настройки</h1></div></div>
         <div class="profile-card">
           <div class="avatar">Т</div><div><h2>Гость</h2><p class="muted">Аккаунт ещё не создан</p></div>
         </div>
+
+        <div class="settings-section-title">ОФОРМЛЕНИЕ</div>
         <div class="settings-group">
-          <div class="settings-row"><span><b>Тема оформления</b><small>Тёмная</small></span><span class="setting-value">По умолчанию</span></div>
-          <div class="settings-row"><span><b>Статус</b><small>В сети · Был недавно · Не в сети</small></span><span class="setting-value">Автоматически</span></div>
-          <div class="settings-row"><span><b>О приложении</b><small>ТММ · ранняя разработка</small></span><span class="setting-value">0.2.0</span></div>
+          <label class="settings-row" for="tmm-theme"><span><b>Тема оформления</b><small>Настройка внешнего вида приложения</small></span>
+            <select class="setting-select" id="tmm-theme"><option value="dark">Тёмная</option><option value="light">Светлая</option></select>
+          </label>
+        </div>
+
+        <div class="settings-section-title">КОНФИДЕНЦИАЛЬНОСТЬ</div>
+        <div class="settings-group">
+          <label class="settings-row setting-toggle-row" for="privacy-online"><span><b>Показывать статус «В сети»</b><small>Разрешить другим видеть, когда ты онлайн</small></span><input class="setting-toggle" id="privacy-online" type="checkbox" checked></label>
+          <label class="settings-row setting-toggle-row" for="privacy-last-seen"><span><b>Показывать время посещения</b><small>Разрешить другим видеть «Был недавно»</small></span><input class="setting-toggle" id="privacy-last-seen" type="checkbox" checked></label>
+        </div>
+        <p class="settings-note">Настройки конфиденциальности сохраняются в аккаунте и действуют на всех устройствах.</p>
+
+        <div class="settings-section-title">АККАУНТ</div>
+        <div class="settings-group">
+          <div class="settings-row"><span><b>Управление аккаунтами</b><small>Переключение между аккаунтами</small></span><span class="setting-value">Удерживай «Профиль»</span></div>
+          <div class="settings-row"><span><b>Username</b><small id="settings-username">@—</small></span></div>
+        </div>
+        <div class="settings-section-title">О ПРИЛОЖЕНИИ</div>
+        <div class="settings-group">
+          <div class="settings-row"><span><b>ТММ Messenger</b><small>Ранняя разработка</small></span><span class="setting-value">0.2.0</span></div>
         </div>
         <button class="secondary-button sign-out-button" id="sign-out" type="button">Выйти из аккаунта</button>
       </section>
