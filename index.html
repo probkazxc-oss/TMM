@@ -86,16 +86,27 @@
           <button class="icon-button" id="new-chat" aria-label="Найти собеседника" title="Найти собеседника">＋</button>
         </div>
         <div class="search-wrap"><span>⌕</span><input id="chat-search" type="search" placeholder="Поиск по чатам" autocomplete="off"></div>
-        <div id="chat-list" class="empty-state">
-          <div class="empty-icon">✉</div><h2>Пока тихо</h2><p>Когда появятся диалоги, они будут здесь.</p>
-          <button class="primary-button" data-go="contacts">Найти человека</button>
+        <div id="chat-list" class="chat-list">
+          <div class="empty-state"><div class="empty-icon">✉</div><h2>Пока тихо</h2><p>Когда появятся диалоги, они будут здесь.</p><button class="primary-button" data-go="contacts">Найти человека</button></div>
         </div>
       </section>
 
       <section class="screen" data-screen="contacts">
         <div class="section-heading"><div><p class="eyebrow">ЛЮДИ</p><h1>Контакты</h1></div></div>
         <div class="search-wrap"><span>@</span><input id="username-search" type="search" placeholder="Поиск по @username" autocomplete="off" autocapitalize="none"></div>
-        <div class="empty-state compact"><div class="empty-icon">⌕</div><h2>Найди собеседника</h2><p>Введи username человека. Поиск по номеру телефона и email не используется.</p></div>
+        <div id="contact-results" class="contact-results"><div class="empty-state compact"><div class="empty-icon">⌕</div><h2>Найди собеседника</h2><p>Введи username человека. Поиск по номеру телефона и email не используется.</p></div></div>
+      </section>
+
+      <section class="screen conversation-screen" data-screen="conversation">
+        <div class="conversation-heading">
+          <button class="back-button" id="back-to-chats" type="button" aria-label="Назад">‹</button>
+          <div class="conversation-person"><div class="avatar small-avatar" id="conversation-avatar">Т</div><div><h2 id="conversation-name">Диалог</h2><p class="muted" id="conversation-status">Не в сети</p></div></div>
+        </div>
+        <div id="message-list" class="message-list" aria-live="polite"></div>
+        <form id="message-form" class="message-composer">
+          <textarea id="message-input" rows="1" maxlength="10000" placeholder="Сообщение..." aria-label="Сообщение"></textarea>
+          <button class="send-button" id="send-message" type="submit" aria-label="Отправить">➤</button>
+        </form>
       </section>
 
       <section class="screen" data-screen="profile">
