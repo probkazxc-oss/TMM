@@ -1,6 +1,6 @@
 const SUPABASE_URL = "https://wojharzjgqqafxbgjxpu.supabase.co";
 const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_qFgCeJa6Gs9Rar--j3vXng_QUCgi6MG";
-const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY);
+const sb = window.supabase?.createClient ? window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY) : null;
 
 const screens = [...document.querySelectorAll("[data-screen]")];
 const navItems = [...document.querySelectorAll(".nav-item")];
@@ -103,7 +103,7 @@ async function enterApp(user) {
 }
 
 async function updatePresence() {
-  if (!currentUser || !navigator.onLine || document.visibilityState === "hidden") return;
+  if (!sb || !currentUser || !navigator.onLine || document.visibilityState === "hidden") return;
   await sb.from("profiles")
     .update({ last_seen_at: new Date().toISOString() })
     .eq("id", currentUser.id);
@@ -111,6 +111,10 @@ async function updatePresence() {
 
 authForm.addEventListener("submit", async event => {
   event.preventDefault();
+  if (!sb) {
+    formMessage.textContent = "Интерфейс открыт, но модуль подключения не загрузился. Проверь интернет и обнови страницу.";
+    return;
+  }
   const username = usernameInput.value.trim();
   const password = passwordInput.value;
 
@@ -188,6 +192,10 @@ document.getElementById("forgot-password").addEventListener("click", () => {
 });
 
 document.getElementById("send-recovery").addEventListener("click", async () => {
+  if (!sb) {
+    formMessage.textContent = "Для восстановления пароля нужно подключение к интернету. Обнови страницу и попробуй ещё раз.";
+    return;
+  }
   const email = recoveryEmail.value.trim();
   if (!email) {
     formMessage.textContent = "Введи почту, привязанную к аккаунту.";
@@ -210,7 +218,7 @@ document.getElementById("send-recovery").addEventListener("click", async () => {
 });
 
 document.getElementById("sign-out").addEventListener("click", async () => {
-  await sb.auth.signOut();
+  if (sb) await sb.auth.signOut();
   currentUser = null;
   currentProfile = null;
   setAuthMode("login");
@@ -231,6 +239,10 @@ updateConnection();
 window.setInterval(updatePresence, 60000);
 
 async function restoreSession() {
+  if (!sb) {
+    showAuthScreen();
+    return;
+  }
   const { data, error } = await sb.auth.getSession();
   if (!error && data.session?.user) {
     await enterApp(data.session.user);
