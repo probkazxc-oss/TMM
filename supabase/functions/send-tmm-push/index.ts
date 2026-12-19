@@ -166,7 +166,10 @@ Deno.serve(async (request: Request) => {
     if (!profileResponse.ok || !devicesResponse.ok) throw new Error("Profile or device lookup failed");
     if (!devices?.length) return Response.json({ ok: true, sent: 0, skipped: "no registered devices" }, { headers: corsHeaders });
 
-    const unreadCount = Math.max(1, incomingCount - readCount);
+    const unreadCount = Math.max(0, incomingCount - readCount);
+    if (unreadCount === 0) {
+      return Response.json({ ok: true, skipped: "message already read" }, { headers: corsHeaders });
+    }
     const senderName = profiles?.[0]?.display_name || profiles?.[0]?.username || "Новое сообщение";
     const body = unreadCount === 1
       ? (message.message_type === "image" ? "Отправил фотографию" : "Новое сообщение")
