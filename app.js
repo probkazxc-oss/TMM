@@ -790,6 +790,7 @@ async function deleteMessage(message,row,button){
   return true;
 }
 async function openConversation(conversation,peer,skipQueueRetry=false) {
+  clearMessageSelection();
   if(activeScreen!=="conversation")pushBackEntry();
   activeConversation=conversation;
   activePeer=peer;
@@ -798,7 +799,6 @@ async function openConversation(conversation,peer,skipQueueRetry=false) {
   document.getElementById("conversation-status").textContent=peer.status||"Не в сети";
   document.getElementById("conversation-avatar").textContent=initials(peer);
   messageList.innerHTML="";
-  clearMessageSelection();
   showScreen("conversation");
   const settingsPanel=document.getElementById("chat-settings-panel");
   const notificationsToggle=document.getElementById("chat-notifications-enabled");
@@ -1167,14 +1167,14 @@ window.addEventListener("popstate",()=>{
   }else if(!accountOverlay.hidden){
     accountOverlay.hidden=true;
     handled=true;
+  }else if(addingAccount&&document.getElementById("cancel-add-account")&&!document.getElementById("cancel-add-account").hidden){
+    document.getElementById("cancel-add-account").click();
+    handled=true;
   }else if(activeScreen==="conversation"){
     leaveConversation();
     handled=true;
   }else if(currentUser&&activeScreen!=="chats"){
     showScreen("chats");
-    handled=true;
-  }else if(addingAccount&&typeof cancelAddButton!=="undefined"&&!cancelAddButton.hidden){
-    cancelAddButton.click();
     handled=true;
   }
   if(handled)pushBackEntry();
