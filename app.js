@@ -1160,6 +1160,18 @@ window.addEventListener("pagehide",()=>{presencePaused=true;releasePresence();})
 window.addEventListener("offline",()=>{presencePaused=true;releasePresence();});
 window.addEventListener("online",()=>{presencePaused=false;updatePresence();});
 window.addEventListener("pageshow",()=>{if(document.visibilityState==="visible"){presencePaused=false;updatePresence();}});
+// Capacitor WebView visibility events are not reliable on every Android device.
+// Native MainActivity dispatches these events from Android Activity lifecycle callbacks.
+window.addEventListener("tmm-native-background",()=>{
+  presencePaused=true;
+  releasePresence();
+});
+window.addEventListener("tmm-native-foreground",()=>{
+  if(document.visibilityState==="visible"){
+    presencePaused=false;
+    updatePresence();
+  }
+});
 updateConnection();
 window.setInterval(updatePresence, 60000);
 
