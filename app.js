@@ -590,8 +590,10 @@ async function setupInboxRealtime() {
         && document.querySelector(".conversation-screen")?.classList.contains("active")
         && document.visibilityState==="visible";
       await markIncomingReceipts([payload.new],isOpen);
-      if(!isOpen) await notifyIncomingMessage(payload.new);
-      refreshChats();
+      if(!isOpen){
+        await notifyIncomingMessage(payload.new);
+        refreshChats();
+      }
     }).subscribe();
 }
 
