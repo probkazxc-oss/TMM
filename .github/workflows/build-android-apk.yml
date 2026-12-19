@@ -67,7 +67,7 @@ jobs:
           if "setOnLongClickListener" not in s:
               s = s.replace(
                   "import com.getcapacitor.BridgeActivity;",
-                  "import android.os.Bundle;\\nimport android.webkit.WebView;\\nimport com.getcapacitor.BridgeActivity;"
+                  "import android.os.Bundle;\nimport android.webkit.WebView;\nimport com.getcapacitor.BridgeActivity;"
               )
               s = s.replace(
                   "public class MainActivity extends BridgeActivity {",
