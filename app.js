@@ -347,7 +347,7 @@ function renderContactResults(profiles) {
 }
 async function searchContacts() {
   if (!sb || !currentUser) return;
-  const term = contactSearch.value.trim().replace(/^@/,"").toLowerCase();
+  const term = contactSearch.value.trim().replace(/^@/,"").toLowerCase().replace(/[^a-z0-9_]/g,"");
   if (term.length < 2) {
     contactResults.innerHTML = '<div class="empty-state compact"><div class="empty-icon">⌕</div><h2>Найди собеседника</h2><p>Введи минимум два символа username.</p></div>';
     return;
