@@ -134,3 +134,5 @@ h1{font-size:29px;line-height:1.1;letter-spacing:-.04em;margin:0;font-weight:700
 /* Disable text selection and copying throughout the app for now. */
 body,body *{-webkit-user-select:none!important;user-select:none!important;-webkit-touch-callout:none!important}
 input,textarea{-webkit-user-select:text!important;user-select:text!important;-webkit-touch-callout:default}
+
+.enable-notifications-button{align-self:flex-start;border:1px solid #493a63;border-radius:9px;background:#2a2138;color:#d5c4ff;padding:8px 10px;font-size:10px;font-weight:600}
