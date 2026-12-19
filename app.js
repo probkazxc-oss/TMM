@@ -13,8 +13,18 @@ const screens = [...document.querySelectorAll("[data-screen]")];
 const navItems = [...document.querySelectorAll(".nav-item")];
 const authScreen = document.getElementById("auth-screen");
 const bottomNav = document.querySelector(".bottom-nav");
+let activeScreen = "chats";
+let lastSectionBeforeConversation = "chats";
+function pushBackEntry() {
+  try { window.history.pushState({ tmmBack: true }, "", window.location.href); } catch {}
+}
 
 function showScreen(name) {
+  if (name === "conversation") {
+    if (activeScreen !== "conversation") lastSectionBeforeConversation = activeScreen;
+  } else {
+    activeScreen = name;
+  }
   authScreen.classList.remove("active");
   screens.forEach(screen => screen.classList.toggle("active", screen.dataset.screen === name));
   navItems.forEach(item => item.classList.toggle("selected", item.dataset.go === name));
@@ -24,6 +34,7 @@ function showScreen(name) {
 }
 
 function showAuthScreen() {
+  activeScreen = "auth";
   screens.forEach(screen => screen.classList.remove("active"));
   authScreen.classList.add("active");
   bottomNav.classList.remove("visible");
@@ -399,6 +410,7 @@ function renderMessageSelection(){
 }
 function toggleMessageSelection(row){
   if(!row)return;
+  if(selectedMessages.size===0&&!selectedMessages.has(row))pushBackEntry();
   if(selectedMessages.has(row))selectedMessages.delete(row);else selectedMessages.add(row);
   renderMessageSelection();
 }
@@ -413,9 +425,11 @@ selectionToolbar.querySelector("[data-selection-delete]").addEventListener("clic
   button.disabled=true;
   for(const row of rows)await deleteMessage(row._tmmMessage,row,null);
   button.disabled=false;
-  clearMessageSelection();
+  if(selectedMessages.size)window.history.back();else clearMessageSelection();
 });
-selectionToolbar.querySelector("[data-selection-cancel]").addEventListener("click",clearMessageSelection);
+selectionToolbar.querySelector("[data-selection-cancel]").addEventListener("click",()=>{
+  if(selectedMessages.size)window.history.back();else clearMessageSelection();
+});
 messageList.addEventListener("pointerdown",event=>{
   const row=event.target.closest(".message-row");
   if(!row)return;
@@ -475,6 +489,27 @@ function receiptLabel(receipt) {
   if (receipt.delivered_at) return "✓✓ Доставлено";
   return "✓ Отправлено";
 }
+
+const imageViewer = document.createElement("div");
+imageViewer.className = "image-viewer";
+imageViewer.hidden = true;
+imageViewer.innerHTML = '<button class="image-viewer-close" type="button" aria-label="Закрыть фотографию">×</button><img class="image-viewer-image" alt="Фотография">';
+document.body.append(imageViewer);
+const imageViewerImage = imageViewer.querySelector(".image-viewer-image");
+function openImageViewer(image) {
+  if (!image?.src) return;
+  imageViewerImage.src = image.src;
+  imageViewer.hidden = false;
+  pushBackEntry();
+}
+function closeImageViewer() {
+  imageViewer.hidden = true;
+  imageViewerImage.removeAttribute("src");
+}
+imageViewer.addEventListener("click", event => {
+  if (event.target === imageViewer || event.target.closest(".image-viewer-close")) window.history.back();
+});
+
 function addMessageToView(message) {
   if (!messageList || !message) return;
   const id = message.id || message.client_message_id;
@@ -494,6 +529,10 @@ function addMessageToView(message) {
     image.alt = message.attachment.file_name || "Фотография";
     image.loading = "lazy";
     image.src = "";
+    image.addEventListener("click", event => {
+      event.stopPropagation();
+      openImageViewer(image);
+    });
     bubble.append(image);
     sb.storage.from("chat-attachments").createSignedUrl(message.attachment.storage_path, 3600)
       .then(({data,error}) => { if (!error && data?.signedUrl && image.isConnected) image.src = data.signedUrl; })
@@ -748,6 +787,7 @@ async function deleteMessage(message,row,button){
   return true;
 }
 async function openConversation(conversation,peer,skipQueueRetry=false) {
+  if(activeScreen!=="conversation")pushBackEntry();
   activeConversation=conversation;
   activePeer=peer;
   loadedMessages=new Map();
@@ -838,7 +878,21 @@ async function openConversation(conversation,peer,skipQueueRetry=false) {
   messageInput.focus();
   if(!skipQueueRetry)await flushPendingMessages();
 }
-document.getElementById("back-to-chats")?.addEventListener("click",()=>showScreen("chats"));
+function leaveConversation() {
+  const destination = lastSectionBeforeConversation || "chats";
+  if (messageChannel && sb) {
+    const channel = messageChannel;
+    messageChannel = null;
+    sb.removeChannel(channel);
+  }
+  activeConversation = null;
+  activePeer = null;
+  showScreen(destination);
+}
+document.getElementById("back-to-chats")?.addEventListener("click",()=>{
+  if(activeScreen==="conversation"&&window.history.state?.tmmBack)window.history.back();
+  else leaveConversation();
+});
 document.getElementById("chat-settings")?.addEventListener("click",()=>{
   const panel=document.getElementById("chat-settings-panel");
   if(panel)panel.hidden=!panel.hidden;
@@ -1056,7 +1110,7 @@ function renderAccountManager(){
   const addButton=document.getElementById("add-account-button");addButton.hidden=entries.length>=ACCOUNT_LIMIT;
   addButton.onclick=()=>beginAddAccount(entries.map(([slot])=>Number(slot)));
 }
-function openAccountManager(){renderAccountManager();accountOverlay.hidden=false}
+function openAccountManager(){renderAccountManager();accountOverlay.hidden=false;pushBackEntry()}
 function beginAddAccount(usedSlots){
   const slot=[0,1,2].find(index=>!usedSlots.includes(index));if(slot===undefined)return;
   accountOverlay.hidden=true;pendingSlot=slot;addingAccount=true;setAuthMode("login");
@@ -1097,3 +1151,27 @@ profileNavItem?.addEventListener("contextmenu",event=>event.preventDefault());
 accountOverlay.addEventListener("click",event=>{if(event.target===accountOverlay)accountOverlay.hidden=true});
 accountOverlay.querySelector(".account-close").addEventListener("click",()=>accountOverlay.hidden=true);
 document.addEventListener("keydown",event=>{if(event.key==="Escape")accountOverlay.hidden=true});
+
+window.addEventListener("popstate",()=>{
+  let handled=false;
+  if(!imageViewer.hidden){
+    closeImageViewer();
+    handled=true;
+  }else if(selectedMessages.size){
+    clearMessageSelection();
+    handled=true;
+  }else if(!accountOverlay.hidden){
+    accountOverlay.hidden=true;
+    handled=true;
+  }else if(activeScreen==="conversation"){
+    leaveConversation();
+    handled=true;
+  }else if(currentUser&&activeScreen!=="chats"){
+    showScreen("chats");
+    handled=true;
+  }else if(addingAccount&&typeof cancelAddButton!=="undefined"&&!cancelAddButton.hidden){
+    cancelAddButton.click();
+    handled=true;
+  }
+  if(handled)pushBackEntry();
+});
