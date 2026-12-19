@@ -4,14 +4,15 @@ html,body{width:100%;height:100%;margin:0;background:var(--bg);color:var(--text)
 body{height:100dvh;min-height:0;overflow:hidden}
 button,input{font:inherit}
 button{color:inherit}
-.app-shell{width:min(100%,680px);height:100dvh;min-height:0;margin:0 auto;display:flex;flex-direction:column;background:var(--bg);position:relative;overflow:hidden}
-.topbar{height:62px;padding:0 20px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--line);background:rgba(16,15,19,.96)}
+.app-shell{width:min(100%,680px);height:100dvh;min-height:0;margin:0 auto;display:flex;flex-direction:column;background:var(--bg);position:relative;overflow:hidden;isolation:isolate}
+.app-wallpaper{position:absolute;inset:0;z-index:0;pointer-events:none;background-position:center;background-size:cover;background-repeat:no-repeat}
+.topbar{position:relative;z-index:1;height:62px;padding:0 20px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--line);background:rgba(16,15,19,.96)}
 .brand{display:flex;align-items:center;gap:10px;color:var(--text);font-weight:700;letter-spacing:.04em;text-decoration:none;font-size:17px}
 .brand-mark{width:29px;height:29px;display:grid;place-items:center;border-radius:9px;background:var(--accent);color:white;font-size:19px}
 .connection{display:flex;align-items:center;gap:7px;color:var(--muted);font-size:11px}
 .connection i{width:7px;height:7px;border-radius:50%;background:#d4a34e;display:block}
 .connection.online i{background:#57c78a}
-.view{flex:1 1 0%;height:0;min-height:0;padding:27px 20px calc(92px + var(--safe-bottom));overflow-y:auto;overscroll-behavior:contain}
+.view{position:relative;z-index:1;flex:1 1 0%;height:0;min-height:0;padding:27px 20px calc(92px + var(--safe-bottom));overflow-y:auto;overscroll-behavior:contain}
 .view.conversation-open{overflow:hidden}
 .screen{display:none;animation:appear .16s ease-out}
 .screen.active{display:block}
@@ -205,10 +206,10 @@ body[data-wallpaper="neon"]{--bg:#090d20;--panel:rgba(10,16,39,.88);--panel-2:rg
 body[data-wallpaper="forest"]{--bg:#071812;--panel:rgba(8,29,22,.88);--panel-2:rgba(15,49,35,.9);--line:rgba(89,145,111,.45);--text:#eff9ef;--muted:#a4c0aa;--accent:#8fd59b;--accent-strong:#347d58}
 body[data-wallpaper="space"]{--bg:#09091d;--panel:rgba(15,12,39,.9);--panel-2:rgba(29,22,63,.91);--line:rgba(132,105,204,.48);--text:#f4f0ff;--muted:#b0a6cc;--accent:#c49aff;--accent-strong:#8054d6}
 body[data-wallpaper="secret"]{--bg:#10111a;--panel:rgba(18,20,31,.9);--panel-2:rgba(34,34,47,.91);--line:rgba(169,139,107,.42);--text:#f6f0e7;--muted:#b9ad9d;--accent:#d2ae7c;--accent-strong:#916c49}
-body[data-wallpaper="neon"] .app-shell{background-image:linear-gradient(180deg,rgba(5,8,22,.42),rgba(5,8,22,.68)),url('/assets/wallpapers/neon-city.svg')}
-body[data-wallpaper="forest"] .app-shell{background-image:linear-gradient(180deg,rgba(3,16,12,.48),rgba(3,16,12,.7)),url('/assets/wallpapers/mystic-forest.svg')}
-body[data-wallpaper="space"] .app-shell{background-image:linear-gradient(180deg,rgba(6,5,20,.4),rgba(6,5,20,.7)),url('/assets/wallpapers/deep-space.svg')}
-body[data-wallpaper="secret"] .app-shell{background-image:linear-gradient(180deg,rgba(8,9,16,.38),rgba(8,9,16,.68)),url('/assets/wallpapers/hidden-surprise.svg')}
+body[data-wallpaper="neon"] .app-wallpaper{background-image:linear-gradient(180deg,rgba(5,8,22,.10),rgba(5,8,22,.24)),url("/assets/wallpapers/neon-city.svg")}
+body[data-wallpaper="forest"] .app-wallpaper{background-image:linear-gradient(180deg,rgba(3,16,12,.10),rgba(3,16,12,.24)),url("/assets/wallpapers/mystic-forest.svg")}
+body[data-wallpaper="space"] .app-wallpaper{background-image:linear-gradient(180deg,rgba(6,5,20,.10),rgba(6,5,20,.24)),url("/assets/wallpapers/deep-space.svg")}
+body[data-wallpaper="secret"] .app-wallpaper{background-image:linear-gradient(180deg,rgba(8,9,16,.10),rgba(8,9,16,.24)),url("/assets/wallpapers/hidden-surprise.svg")}
 body[data-wallpaper]:not([data-wallpaper="none"]) .topbar{background:rgba(8,10,20,.68);backdrop-filter:blur(14px)}
 body[data-wallpaper]:not([data-wallpaper="none"]) .bottom-nav{background:rgba(9,11,22,.78);backdrop-filter:blur(16px)}
 body[data-wallpaper]:not([data-wallpaper="none"]) .profile-card,body[data-wallpaper]:not([data-wallpaper="none"]) .settings-group,body[data-wallpaper]:not([data-wallpaper="none"]) .profile-editor,body[data-wallpaper]:not([data-wallpaper="none"]) .chat-row,body[data-wallpaper]:not([data-wallpaper="none"]) .person-row,body[data-wallpaper]:not([data-wallpaper="none"]) .search-wrap,body[data-wallpaper]:not([data-wallpaper="none"]) .message-composer textarea,body[data-wallpaper]:not([data-wallpaper="none"]) .message-bubble,body[data-wallpaper]:not([data-wallpaper="none"]) .recovery-panel{background:var(--panel);backdrop-filter:blur(12px)}
@@ -224,11 +225,3 @@ body[data-wallpaper="forest"] .wallpaper-choice.selected{border-color:#8fd59b}
 body[data-wallpaper="space"] .wallpaper-choice.selected{border-color:#c49aff}
 body[data-wallpaper="secret"] .wallpaper-choice.selected{border-color:#d2ae7c}
 
-/* Wallpaper rendering: keep the artwork visible behind the translucent app UI. */
-.app-shell{background-position:center;background-size:cover;background-repeat:no-repeat}
-.app-shell::before{content:"";position:absolute;inset:0;z-index:0;pointer-events:none;background-position:center;background-size:cover;background-repeat:no-repeat}
-.app-shell>*{z-index:1}
-body[data-wallpaper="neon"] .app-shell::before{background-image:linear-gradient(180deg,rgba(5,8,22,.12),rgba(5,8,22,.3)),url("/assets/wallpapers/neon-city.svg")}
-body[data-wallpaper="forest"] .app-shell::before{background-image:linear-gradient(180deg,rgba(3,16,12,.14),rgba(3,16,12,.32)),url("/assets/wallpapers/mystic-forest.svg")}
-body[data-wallpaper="space"] .app-shell::before{background-image:linear-gradient(180deg,rgba(6,5,20,.12),rgba(6,5,20,.3)),url("/assets/wallpapers/deep-space.svg")}
-body[data-wallpaper="secret"] .app-shell::before{background-image:linear-gradient(180deg,rgba(8,9,16,.12),rgba(8,9,16,.3)),url("/assets/wallpapers/hidden-surprise.svg")}
