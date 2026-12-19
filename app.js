@@ -204,7 +204,7 @@ authForm.addEventListener("submit", async event => {
 
       if(data.session){
         presencePaused=true;
-        if(currentUser)await releasePresence(currentUser,sb);
+        if(currentUser){const released=await releasePresence(currentUser,sb);if(!released)throw new Error("Не удалось подтвердить выход с предыдущего аккаунта. Проверь соединение и повтори переключение.");}
         if(messageChannel&&sb)await sb.removeChannel(messageChannel);
         messageChannel=null;activeConversation=null;activePeer=null;loadedMessages=new Map();
         sb=targetClient;activeSlot=pendingSlot;addingAccount=false;presencePaused=false;
@@ -234,7 +234,7 @@ authForm.addEventListener("submit", async event => {
       });
       if(error)throw error;
       presencePaused=true;
-      if(currentUser)await releasePresence(currentUser,sb);
+      if(currentUser){const released=await releasePresence(currentUser,sb);if(!released)throw new Error("Не удалось подтвердить выход с предыдущего аккаунта. Проверь соединение и повтори переключение.");}
       if(messageChannel&&sb)await sb.removeChannel(messageChannel);
       messageChannel=null;activeConversation=null;activePeer=null;loadedMessages=new Map();
       sb=targetClient;activeSlot=pendingSlot;addingAccount=false;presencePaused=false;
@@ -716,7 +716,7 @@ async function activateAccount(slot){
   if(slot<0||slot>=ACCOUNT_LIMIT||!accountClients[slot])return;
   if(slot===activeSlot)return;
   presencePaused=true;
-  if(currentUser)await releasePresence(currentUser,sb);
+  if(currentUser){const released=await releasePresence(currentUser,sb);if(!released){presencePaused=false;accountOverlay.hidden=false;window.alert("Не удалось подтвердить выход с текущего аккаунта. Проверь интернет и попробуй ещё раз.");return;}}
   if(messageChannel&&sb)await sb.removeChannel(messageChannel);
   messageChannel=null;activeConversation=null;activePeer=null;loadedMessages=new Map();
   sb=accountClients[slot];activeSlot=slot;pendingSlot=slot;
