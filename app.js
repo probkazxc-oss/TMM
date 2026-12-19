@@ -128,6 +128,24 @@ function applyTmmTheme(theme){
   try{localStorage.setItem(TMM_THEME_KEY,value)}catch{}
 }
 applyTmmTheme(localStorage.getItem(TMM_THEME_KEY)||"dark");
+const TMM_WALLPAPER_KEY="tmm-wallpaper-v1";
+const TMM_WALLPAPERS=new Set(["none","neon","forest","space","secret"]);
+function applyTmmWallpaper(wallpaper){
+  const value=TMM_WALLPAPERS.has(wallpaper)?wallpaper:"none";
+  document.body.dataset.wallpaper=value;
+  document.querySelectorAll("[data-wallpaper-choice]").forEach(button=>{
+    const selected=button.dataset.wallpaperChoice===value;
+    button.classList.toggle("selected",selected);
+    button.setAttribute("aria-pressed",String(selected));
+  });
+  try{localStorage.setItem(TMM_WALLPAPER_KEY,value)}catch{}
+}
+applyTmmWallpaper(localStorage.getItem(TMM_WALLPAPER_KEY)||"none");
+document.getElementById("wallpaper-picker")?.addEventListener("click",event=>{
+  const choice=event.target.closest("[data-wallpaper-choice]");
+  if(choice)applyTmmWallpaper(choice.dataset.wallpaperChoice);
+});
+
 function renderPrivacySettings(profile=currentProfile){
   const username=document.getElementById("settings-username");
   if(username)username.textContent="@"+(profile?.username||"—");
