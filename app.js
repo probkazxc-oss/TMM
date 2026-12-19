@@ -570,6 +570,7 @@ const accountStyle=document.createElement("style");
 accountStyle.textContent=[
 ".profile-card{cursor:pointer;touch-action:pan-y}",
 ".account-overlay{position:fixed;inset:0;z-index:1000;background:rgba(0,0,0,.68);display:flex;align-items:flex-end;justify-content:center;padding:16px}",
+".account-overlay[hidden]{display:none}",
 ".account-sheet{width:min(100%,480px);max-height:78vh;overflow:auto;background:#1b1920;border:1px solid #393440;border-radius:22px;padding:20px;color:#f7f4fb;box-shadow:0 18px 60px #0009}",
 ".account-sheet-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px}",
 ".account-sheet-head h2{font-size:19px;margin:0}",
