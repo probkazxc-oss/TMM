@@ -190,15 +190,42 @@ Deno.serve(async (request: Request) => {
       if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return "новых сообщения";
       return "новых сообщений";
     };
-    const messageText = typeof message.body === "string"
-      ? message.body.replace(/[\\s\\u0000-\\u001f]+/g, " ").trim()
-      : "";
-    const preview = message.message_type === "image"
-      ? "Отправил фотографию"
-      : (messageText ? messageText.slice(0, 140) : "Новое сообщение");
-    const body = unreadCount > 1
-      ? unreadCount + " " + pluralMessages(unreadCount)
-      : preview;
+    let body = "";
+    if (unreadCount > 5) {
+      body = unreadCount + " " + pluralMessages(unreadCount);
+    } else {
+      const recentResponse = await rest(
+        baseUrl, serviceKey,
+        "messages?conversation_id=eq." + encodeURIComponent(message.conversation_id) +
+        "&sender_id=neq." + encodeURIComponent(recipientId) +
+        "&select=id,body,message_type,created_at&order=created_at.desc&limit=5",
+      );
+      const recentMessages = await recentResponse.json();
+      if (!recentResponse.ok) throw new Error("Unread message preview lookup failed");
+      const recentIds = (recentMessages || []).map((item: { id: string }) => item.id);
+      let readIds = new Set<string>();
+      if (recentIds.length) {
+        const receiptsResponse = await rest(
+          baseUrl, serviceKey,
+          "message_receipts?user_id=eq." + encodeURIComponent(recipientId) +
+          "&message_id=in.(" + recentIds.join(",") + ")&read_at=not.is.null&select=message_id",
+        );
+        const receipts = await receiptsResponse.json();
+        if (!receiptsResponse.ok) throw new Error("Message preview receipts lookup failed");
+        readIds = new Set((receipts || []).map((item: { message_id: string }) => item.message_id));
+      }
+      const previews = (recentMessages || [])
+        .filter((item: { id: string }) => !readIds.has(item.id))
+        .reverse()
+        .map((item: { body?: string | null; message_type?: string }) => {
+          if (item.message_type === "image") return "Отправил фотографию";
+          const value = typeof item.body === "string"
+            ? item.body.replace(/[\s\u0000-\u001f]+/g, " ").trim()
+            : "";
+          return value ? value.slice(0, 140) : "Новое сообщение";
+        });
+      body = previews.length ? previews.join("\\n") : "Новое сообщение";
+    }
     const accessToken = await getFcmAccessToken(serviceAccount);
     const endpoint = "https://fcm.googleapis.com/v1/projects/" +
       encodeURIComponent(serviceAccount.project_id) + "/messages:send";
