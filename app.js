@@ -290,25 +290,7 @@ async function enterApp(user) {
   renderAccountManager();
   await refreshChats({cacheOnly:true});
   if(navigator.onLine){
-    let profileResult=await sb.from("profiles")
-      .select("id,username,display_name,avatar_path,bio,created_at,show_last_seen,show_online_status")
-      .eq("id",user.id).maybeSingle();
-    if(profileResult.error||!profileResult.data){
-      console.warn("TMM profile load failed:",profileResult.error?.message||"profile row missing");
-      profileResult=await sb.from("profile_directory")
-        .select("id,username,display_name,avatar_path,bio,status")
-        .eq("id",user.id).maybeSingle();
-    }
-    if(profileResult.data){
-      currentProfile={...cachedProfile,...profileResult.data};
-      saveAccountRecord(activeSlot,user,currentProfile);
-      renderOwnProfile(currentProfile);
-      renderPrivacySettings(currentProfile);
-      renderAccountManager();
-    }else{
-      console.warn("TMM profile fallback failed:",profileResult.error?.message||"profile row missing");
-      formMessage.textContent="Профиль не удалось загрузить. Данные аккаунта сохранены, попробуй обновить экран позже.";
-    }
+    await refreshOwnProfile(sb,user);
     await updatePresence();
     await refreshChats();
     await setupInboxRealtime();
@@ -316,6 +298,61 @@ async function enterApp(user) {
   }else{
     formMessage.textContent="Нет подключения. Показаны сохранённые данные аккаунта.";
   }
+}
+
+let resumeRefreshPromise=null;
+let lastResumeRefreshAt=0;
+
+async function refreshOwnProfile(client=sb,user=currentUser){
+  if(!client||!user||!navigator.onLine)return false;
+  const slot=activeSlot;
+  let profileResult=await client.from("profiles")
+    .select("id,username,display_name,avatar_path,bio,created_at,show_last_seen,show_online_status")
+    .eq("id",user.id).maybeSingle();
+  if(profileResult.error||!profileResult.data){
+    console.warn("TMM profile load failed:",profileResult.error?.message||"profile row missing");
+    profileResult=await client.from("profile_directory")
+      .select("id,username,display_name,avatar_path,bio,status")
+      .eq("id",user.id).maybeSingle();
+  }
+  if(client!==sb||currentUser?.id!==user.id)return false;
+  if(!profileResult.data){
+    console.warn("TMM profile refresh failed:",profileResult.error?.message||"profile row missing");
+    return false;
+  }
+  const base=currentProfile?.id===user.id?currentProfile:{id:user.id};
+  currentProfile={...base,...profileResult.data};
+  saveAccountRecord(slot,user,currentProfile);
+  renderOwnProfile(currentProfile);
+  renderPrivacySettings(currentProfile);
+  renderAccountManager();
+  return true;
+}
+
+async function refreshAppDataAfterResume(){
+  if(!currentUser||!sb||!navigator.onLine||document.visibilityState==="hidden")return;
+  if(resumeRefreshPromise)return resumeRefreshPromise;
+  if(Date.now()-lastResumeRefreshAt<4000)return;
+  lastResumeRefreshAt=Date.now();
+  const client=sb,user=currentUser;
+  resumeRefreshPromise=(async()=>{
+    try{
+      await refreshOwnProfile(client,user);
+      if(client!==sb||currentUser?.id!==user.id)return;
+      await refreshChats();
+      if(client!==sb||currentUser?.id!==user.id)return;
+      if(activeConversation&&activePeer){
+        await refreshActivePeerStatus(activePeer.id,activeConversation.id);
+      }
+      if(!inboxChannel)await setupInboxRealtime();
+      await updatePresence();
+    }catch(error){
+      console.warn("TMM foreground data refresh failed:",error?.message||error);
+    }finally{
+      resumeRefreshPromise=null;
+    }
+  })();
+  return resumeRefreshPromise;
 }
 
 let presencePaused=false;
@@ -1330,12 +1367,12 @@ window.addEventListener("online", updateConnection);
 window.addEventListener("offline", updateConnection);
 document.addEventListener("visibilitychange",()=>{
   if(document.visibilityState==="hidden"){presencePaused=true;releasePresence();}
-  else{presencePaused=false;updatePresence();}
+  else{presencePaused=false;refreshAppDataAfterResume();}
 });
 window.addEventListener("pagehide",()=>{presencePaused=true;releasePresence();});
 window.addEventListener("offline",()=>{presencePaused=true;releasePresence();});
 window.addEventListener("online",()=>{presencePaused=false;updatePresence();});
-window.addEventListener("pageshow",()=>{if(document.visibilityState==="visible"){presencePaused=false;updatePresence();}});
+window.addEventListener("pageshow",()=>{if(document.visibilityState==="visible"){presencePaused=false;refreshAppDataAfterResume();}});
 // Capacitor WebView visibility events are not reliable on every Android device.
 // Native MainActivity dispatches these events from Android Activity lifecycle callbacks.
 window.addEventListener("tmm-native-background",()=>{
@@ -1345,7 +1382,7 @@ window.addEventListener("tmm-native-background",()=>{
 window.addEventListener("tmm-native-foreground",()=>{
   if(document.visibilityState==="visible"){
     presencePaused=false;
-    updatePresence();
+    refreshAppDataAfterResume();
   }
 });
 updateConnection();
