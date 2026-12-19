@@ -554,6 +554,22 @@ imageViewer.addEventListener("click", event => {
   if (event.target === imageViewer || event.target.closest(".image-viewer-close")) window.history.back();
 });
 
+const cacheWriteQueues=new Map();
+function cacheConversationMessage(message){
+  if(!currentUser||!activeConversation||message?.conversation_id!==activeConversation.id)return;
+  const key=messageCacheKey(activeConversation.id);
+  const previous=cacheWriteQueues.get(key)||Promise.resolve();
+  const next=previous.then(async()=>{
+    const items=await readTmmCache("messages",key)||[];
+    const identity=message.id||message.client_message_id;
+    const index=items.findIndex(item=>(item.id||item.client_message_id)===identity);
+    if(index>=0)items[index]={...items[index],...message};
+    else items.push(message);
+    items.sort((a,b)=>new Date(a.created_at)-new Date(b.created_at));
+    await writeTmmCache("messages",key,items.slice(-50));
+  }).catch(()=>{});
+  cacheWriteQueues.set(key,next);
+}
 function addMessageToView(message) {
   if (!messageList || !message) return;
   const id = message.id || message.client_message_id;
@@ -595,6 +611,7 @@ function addMessageToView(message) {
   row.append(bubble);
   messageList.append(row);
   messageList.scrollTop = messageList.scrollHeight;
+  cacheConversationMessage(message);
 }
 async function markIncomingReceipts(messages, markRead = false) {
   if (!sb || !currentUser || !messages?.length) return;
@@ -1104,13 +1121,19 @@ async function activateAccount(slot){
   await enterApp(data.session.user);renderAccountManager();
 }
 async function restoreSession(){
-  if(!accountClients[0]){showAuthScreen();return}
-  const sessions=await Promise.all(accountClients.map(client=>client.auth.getSession()));
-  const available=sessions.map((result,slot)=>result.data.session?.user?slot:-1).filter(slot=>slot>=0);
-  if(!available.length){pendingSlot=0;sb=accountClients[0];showAuthScreen();return}
-  const preferred=Number(localStorage.getItem(ACTIVE_ACCOUNT_KEY));
-  const slot=available.includes(preferred)?preferred:available[0];
-  sb=accountClients[slot];activeSlot=slot;pendingSlot=slot;await enterApp(sessions[slot].data.session.user);
+  try{
+    if(!accountClients[0]){showAuthScreen();return;}
+    const sessions=await Promise.all(accountClients.map(client=>client.auth.getSession()));
+    const available=sessions.map((result,slot)=>result.data.session?.user?slot:-1).filter(slot=>slot>=0);
+    if(!available.length){pendingSlot=0;sb=accountClients[0];showAuthScreen();return;}
+    const preferred=Number(localStorage.getItem(ACTIVE_ACCOUNT_KEY));
+    const slot=available.includes(preferred)?preferred:available[0];
+    sb=accountClients[slot];activeSlot=slot;pendingSlot=slot;
+    await enterApp(sessions[slot].data.session.user);
+  }catch(error){
+    console.warn("TMM session restore failed:",error);
+    pendingSlot=0;sb=accountClients[0];showAuthScreen();
+  }
 }
 restoreSession();
 
