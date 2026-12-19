@@ -22,7 +22,7 @@
           <div class="auth-logo">т</div>
           <p class="eyebrow">ТВОЯ ЛИЧНАЯ СВЯЗЬ</p>
           <h1 id="auth-title">С возвращением</h1>
-          <p class="auth-subtitle" id="auth-subtitle">Войди, чтобы продолжить общение.</p>
+          <p class="auth-subtitle" id="auth-subtitle">Войди по своему username и паролю.</p>
         </div>
 
         <div class="auth-tabs" role="tablist" aria-label="Вход или регистрация">
@@ -33,26 +33,39 @@
         <form id="auth-form" class="auth-form">
           <label class="field" id="display-name-field" hidden>
             <span>Имя</span>
-            <input id="display-name" type="text" maxlength="40" placeholder="Как тебя будут видеть" autocomplete="name">
+            <input id="display-name" type="text" maxlength="32" placeholder="Как тебя будут видеть" autocomplete="name">
           </label>
           <label class="field">
             <span>Username</span>
             <div class="input-prefix"><b>@</b><input id="username" type="text" minlength="3" maxlength="24" placeholder="твой_ник" autocomplete="username" autocapitalize="none" spellcheck="false" required></div>
-            <small>От 3 до 24 символов. Можно использовать латинские буквы, цифры и _.</small>
+            <small>От 3 до 24 символов. Латинские буквы, цифры и _.</small>
+          </label>
+          <label class="field" id="email-field" hidden>
+            <span>Электронная почта</span>
+            <input id="email" type="email" maxlength="254" placeholder="name@example.com" autocomplete="email">
+            <small>Нужна для подтверждения аккаунта и восстановления пароля. Другим пользователям не показывается.</small>
           </label>
           <label class="field">
             <span>Пароль</span>
-            <input id="password" type="password" minlength="8" placeholder="Не менее 8 символов" autocomplete="current-password" required>
+            <input id="password" type="password" minlength="8" maxlength="128" placeholder="Не менее 8 символов" autocomplete="current-password" required>
           </label>
           <label class="field" id="confirm-password-field" hidden>
             <span>Повтори пароль</span>
-            <input id="confirm-password" type="password" minlength="8" placeholder="Повтори пароль" autocomplete="new-password">
+            <input id="confirm-password" type="password" minlength="8" maxlength="128" placeholder="Повтори пароль" autocomplete="new-password">
           </label>
           <p class="form-message" id="form-message" role="status"></p>
           <button class="primary-button auth-submit" id="auth-submit" type="submit">Войти</button>
         </form>
 
-        <p class="auth-footnote">Без номера телефона и электронной почты.</p>
+        <button class="preview-link" id="forgot-password" type="button">Забыли пароль?</button>
+        <div id="recovery-panel" class="recovery-panel" hidden>
+          <label class="field">
+            <span>Почта аккаунта</span>
+            <input id="recovery-email" type="email" placeholder="name@example.com" autocomplete="email">
+          </label>
+          <button class="primary-button" id="send-recovery" type="button">Отправить ссылку</button>
+        </div>
+        <p class="auth-footnote">Почта нужна только для входа в аккаунт и его восстановления. В профиле отображается твой @username.</p>
         <button class="preview-link" id="preview-button" type="button">Посмотреть интерфейс приложения</button>
       </section>
 
@@ -71,7 +84,7 @@
       <section class="screen" data-screen="contacts">
         <div class="section-heading"><div><p class="eyebrow">ЛЮДИ</p><h1>Контакты</h1></div></div>
         <div class="search-wrap"><span>@</span><input id="username-search" type="search" placeholder="Поиск по @username" autocomplete="off" autocapitalize="none"></div>
-        <div class="empty-state compact"><div class="empty-icon">⌕</div><h2>Найди собеседника</h2><p>Введи точный username человека. Поиск по номеру телефона и email не используется.</p></div>
+        <div class="empty-state compact"><div class="empty-icon">⌕</div><h2>Найди собеседника</h2><p>Введи username человека. Поиск по номеру телефона и email не используется.</p></div>
       </section>
 
       <section class="screen" data-screen="profile">
@@ -81,10 +94,10 @@
         </div>
         <div class="settings-group">
           <div class="settings-row"><span><b>Тема оформления</b><small>Тёмная</small></span><span class="setting-value">По умолчанию</span></div>
-          <div class="settings-row"><span><b>Хранение данных</b><small>Локальные данные этого устройства</small></span><span class="setting-value">Включено</span></div>
-          <div class="settings-row"><span><b>О приложении</b><small>ТММ · ранняя разработка</small></span><span class="setting-value">0.1.0</span></div>
+          <div class="settings-row"><span><b>Статус</b><small>В сети · Был недавно · Не в сети</small></span><span class="setting-value">Автоматически</span></div>
+          <div class="settings-row"><span><b>О приложении</b><small>ТММ · ранняя разработка</small></span><span class="setting-value">0.2.0</span></div>
         </div>
-        <p class="notice">Это предварительная версия интерфейса. Регистрация, синхронизация и отправка сообщений подключаются на следующих этапах.</p>
+        <button class="secondary-button sign-out-button" id="sign-out" type="button">Выйти из аккаунта</button>
       </section>
     </main>
 
@@ -94,6 +107,7 @@
       <button class="nav-item" data-go="profile"><span class="nav-icon">◉</span><span>Профиль</span></button>
     </nav>
   </div>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1"></script>
   <script src="/app.js" defer></script>
 </body>
 </html>
