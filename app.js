@@ -125,10 +125,13 @@ async function enterApp(user) {
   flushPendingMessages();
 }
 
-let presenceUpdateInFlight = null;
+let presencePaused=false,presenceUpdateInFlight=null,presenceReleaseInFlight=null;
 async function updatePresence() {
   const client=sb,user=currentUser;
-  if (!client || !user || !navigator.onLine || document.visibilityState === "hidden") return;
+  if (presencePaused || !client || !user || !navigator.onLine || document.visibilityState === "hidden") return;
+  const releasing=presenceReleaseInFlight;
+  if(releasing?.userId===user.id)try{await releasing.promise;}catch{}
+  if(presencePaused||sb!==client||currentUser?.id!==user.id||!navigator.onLine||document.visibilityState==="hidden")return;
   const request=client.from("profiles")
     .update({ last_seen_at: new Date().toISOString() })
     .eq("id", user.id);
@@ -139,11 +142,17 @@ async function updatePresence() {
 }
 async function releasePresence(user=currentUser,client=sb) {
   if(!client||!user)return;
-  const pending=presenceUpdateInFlight;
-  if(pending?.userId===user.id)try{await pending.promise;}catch{}
-  try {
+  const existing=presenceReleaseInFlight;
+  if(existing?.userId===user.id){try{await existing.promise;}catch{}return;}
+  const task=(async()=>{
+    const pending=presenceUpdateInFlight;
+    if(pending?.userId===user.id)try{await pending.promise;}catch{}
     await client.from("profiles").update({presence_status:"Не в сети"}).eq("id",user.id);
-  } catch {}
+  })();
+  const marker={userId:user.id,promise:task};
+  presenceReleaseInFlight=marker;
+  try{await task;}catch{}
+  finally{if(presenceReleaseInFlight===marker)presenceReleaseInFlight=null;}
 }
 
 authForm.addEventListener("submit", async event => {
@@ -186,7 +195,14 @@ authForm.addEventListener("submit", async event => {
       });
       if (error) throw error;
 
-      if(data.session){sb=targetClient;activeSlot=pendingSlot;addingAccount=false;await enterApp(data.user);const cancelAdd=document.getElementById("cancel-add-account");if(cancelAdd)cancelAdd.hidden=true;document.querySelectorAll("[data-auth-mode]").forEach(tab=>tab.hidden=false);}
+      if(data.session){
+        presencePaused=true;
+        if(currentUser)await releasePresence(currentUser,sb);
+        sb=targetClient;activeSlot=pendingSlot;addingAccount=false;presencePaused=false;
+        await enterApp(data.user);
+        const cancelAdd=document.getElementById("cancel-add-account");if(cancelAdd)cancelAdd.hidden=true;
+        document.querySelectorAll("[data-auth-mode]").forEach(tab=>tab.hidden=false);
+      }
       else{
         formMessage.textContent = "Аккаунт создан. Проверь почту и подтверди адрес, затем войди по username.";
       }
@@ -208,7 +224,9 @@ authForm.addEventListener("submit", async event => {
         refresh_token: result.refresh_token
       });
       if(error)throw error;
-      sb=targetClient;activeSlot=pendingSlot;addingAccount=false;
+      presencePaused=true;
+      if(currentUser)await releasePresence(currentUser,sb);
+      sb=targetClient;activeSlot=pendingSlot;addingAccount=false;presencePaused=false;
       await enterApp(data.user||data.session.user);
       const cancelAdd=document.getElementById("cancel-add-account");if(cancelAdd)cancelAdd.hidden=true;
       document.querySelectorAll("[data-auth-mode]").forEach(tab=>tab.hidden=false);
@@ -302,6 +320,7 @@ accountClients.forEach((client,slot)=>{
 
 document.getElementById("sign-out").addEventListener("click",async()=>{
   const leavingSlot=activeSlot;
+  presencePaused=true;
   if(currentUser)await releasePresence(currentUser,sb);
   if(sb)await sb.auth.signOut();
   const records=readAccountRecords();delete records[leavingSlot];writeAccountRecords(records);
@@ -311,7 +330,7 @@ document.getElementById("sign-out").addEventListener("click",async()=>{
   const remaining=[];
   for(let i=0;i<ACCOUNT_LIMIT;i++){const result=await accountClients[i].auth.getSession();if(result.data.session?.user)remaining.push(i)}
   if(remaining.length)await activateAccount(remaining[0]);
-  else{activeSlot=0;pendingSlot=0;sb=accountClients[0];setAuthMode("login");showAuthScreen()}
+  else{presencePaused=false;activeSlot=0;pendingSlot=0;sb=accountClients[0];setAuthMode("login");showAuthScreen()}
 });
 
 
@@ -669,23 +688,28 @@ function updateConnection() {
 window.addEventListener("online", updateConnection);
 window.addEventListener("offline", updateConnection);
 document.addEventListener("visibilitychange",()=>{
-  if(document.visibilityState==="hidden")releasePresence();
-  else updatePresence();
+  if(document.visibilityState==="hidden"){presencePaused=true;releasePresence();}
+  else{presencePaused=false;updatePresence();}
 });
-window.addEventListener("pagehide",()=>releasePresence());
-window.addEventListener("offline",()=>releasePresence());
+window.addEventListener("pagehide",()=>{presencePaused=true;releasePresence();});
+window.addEventListener("offline",()=>{presencePaused=true;releasePresence();});
+window.addEventListener("online",()=>{presencePaused=false;updatePresence();});
+window.addEventListener("pageshow",()=>{if(document.visibilityState==="visible"){presencePaused=false;updatePresence();}});
 updateConnection();
 window.setInterval(updatePresence, 60000);
 
 async function activateAccount(slot){
   if(slot<0||slot>=ACCOUNT_LIMIT||!accountClients[slot])return;
   if(slot===activeSlot)return;
+  presencePaused=true;
   if(currentUser)await releasePresence(currentUser,sb);
   if(messageChannel&&sb)await sb.removeChannel(messageChannel);
   messageChannel=null;activeConversation=null;activePeer=null;loadedMessages=new Map();
   sb=accountClients[slot];activeSlot=slot;pendingSlot=slot;
   try{localStorage.setItem(ACTIVE_ACCOUNT_KEY,String(slot))}catch{}
-  const {data,error}=await sb.auth.getSession();if(error||!data.session?.user)return;
+  const {data,error}=await sb.auth.getSession();
+  if(error||!data.session?.user){presencePaused=false;return;}
+  presencePaused=false;
   await enterApp(data.session.user);renderAccountManager();
 }
 async function restoreSession(){
