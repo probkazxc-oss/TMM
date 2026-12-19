@@ -55,6 +55,38 @@ jobs:
       - name: Sync Capacitor
         run: npx cap sync android
 
+      - name: Disable native WebView long-press selection
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          files = list(Path("android/app/src/main/java").rglob("MainActivity.java"))
+          if len(files) != 1:
+              raise SystemExit(f"Expected one MainActivity.java, found {len(files)}")
+          p = files[0]
+          s = p.read_text()
+          if "setOnLongClickListener" not in s:
+              s = s.replace(
+                  "import com.getcapacitor.BridgeActivity;",
+                  "import android.os.Bundle;\\nimport android.webkit.WebView;\\nimport com.getcapacitor.BridgeActivity;"
+              )
+              s = s.replace(
+                  "public class MainActivity extends BridgeActivity {",
+                  """public class MainActivity extends BridgeActivity {
+              @Override
+              public void onCreate(Bundle savedInstanceState) {
+                  super.onCreate(savedInstanceState);
+                  WebView webView = getBridge().getWebView();
+                  webView.setLongClickable(false);
+                  webView.setHapticFeedbackEnabled(false);
+                  webView.setOnLongClickListener(view -> true);
+              }"""
+              )
+          if "setOnLongClickListener" not in s:
+              raise SystemExit("Could not patch MainActivity.java")
+          p.write_text(s)
+          print(f"Patched {p}")
+          PY
+
       - name: Set Android version code
         run: |
           sed -i -E 's/versionCode[[:space:]]+[0-9]+/versionCode ${{ github.run_number }}/' android/app/build.gradle
