@@ -103,8 +103,18 @@ Deno.serve(async (request: Request) => {
     return new Response("Method not allowed", { status: 405, headers: corsHeaders });
   }
 
-  const webhookSecret = Deno.env.get("TMM_PUSH_WEBHOOK_SECRET") || "";
-  if (!webhookSecret || request.headers.get("x-tmm-webhook-secret") !== webhookSecret) {
+  const suppliedApiKey = request.headers.get("apikey") || "";
+  let configuredSecretKeys: Record<string, string> = {};
+  try {
+    configuredSecretKeys = JSON.parse(Deno.env.get("SUPABASE_SECRET_KEYS") || "{}");
+  } catch {
+    configuredSecretKeys = {};
+  }
+  const acceptedKeys = [
+    Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "",
+    ...Object.values(configuredSecretKeys),
+  ].filter(Boolean);
+  if (!suppliedApiKey || !acceptedKeys.includes(suppliedApiKey)) {
     return new Response("Unauthorized", { status: 401, headers: corsHeaders });
   }
 
