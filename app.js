@@ -734,6 +734,19 @@ async function notifyIncomingMessage(message) {
     try{new Notification(title,options)}catch{}
   }
 }
+async function refreshActivePeerStatus(peerId,conversationId) {
+  if(!sb||!currentUser||!peerId||!navigator.onLine)return;
+  const client=sb,user=currentUser;
+  const {data,error}=await client.from("profile_directory")
+    .select("id,username,display_name,avatar_path,status,last_seen_at")
+    .eq("id",peerId).maybeSingle();
+  if(error||!data||sb!==client||currentUser?.id!==user.id)return;
+  if(activeConversation?.id!==conversationId||activePeer?.id!==peerId)return;
+  activePeer={...activePeer,...data};
+  const status=document.getElementById("conversation-status");
+  if(status)status.textContent=data.status||"Не в сети";
+}
+
 async function setupInboxRealtime() {
   if(!sb||!currentUser)return;
   const client=sb,user=currentUser;
@@ -752,7 +765,19 @@ async function setupInboxRealtime() {
         await notifyIncomingMessage(payload.new);
         refreshChats();
       }
-    }).subscribe();
+    })
+    .on("postgres_changes",{
+      event:"UPDATE",schema:"public",table:"profiles"
+    },async payload=>{
+      if(sb!==client||currentUser?.id!==user.id)return;
+      const peerId=payload.new?.id;
+      refreshChats();
+      if(peerId&&activePeer?.id===peerId&&activeConversation){
+        refreshActivePeerStatus(peerId,activeConversation.id);
+      }
+      if(contactSearch?.value?.trim().length>=2)searchContacts();
+    })
+    .subscribe();
 }
 
 function renderContactResults(profiles) {
@@ -778,7 +803,7 @@ async function searchContacts() {
     return;
   }
   const { data, error } = await sb.from("profile_directory")
-    .select("id,username,display_name,avatar_path,status")
+    .select("id,username,display_name,avatar_path,status,last_seen_at")
     .ilike("username", term + "%")
     .neq("id", currentUser.id)
     .order("username")
@@ -796,7 +821,7 @@ contactSearch?.addEventListener("input", () => {
 async function startConversation(peerId) {
   if (!sb || !currentUser || !peerId || peerId === currentUser.id) return;
   const { data: peer, error: peerError } = await sb.from("profile_directory")
-    .select("id,username,display_name,avatar_path,status").eq("id",peerId).single();
+    .select("id,username,display_name,avatar_path,status,last_seen_at").eq("id",peerId).single();
   if (peerError || !peer) return;
   const [a,b] = [currentUser.id,peerId].sort();
   let { data: conversation, error } = await sb.from("conversations")
@@ -858,7 +883,7 @@ async function refreshChats(options={}){
   if(!conversations?.length){await writeTmmCache("chatLists",userId,[]);renderChatRows([]);return;}
   const peerIds=[...new Set(conversations.map(c=>c.participant_a===userId?c.participant_b:c.participant_a))];
   let [{data:peers,error:peersError},{data:messages}]=await Promise.all([
-    client.from("profile_directory").select("id,username,display_name,avatar_path,status").in("id",peerIds),
+    client.from("profile_directory").select("id,username,display_name,avatar_path,status,last_seen_at").in("id",peerIds),
     client.from("messages").select("id,conversation_id,sender_id,body,message_type,created_at").in("conversation_id",conversations.map(c=>c.id)).order("created_at",{ascending:false}).limit(100)
   ]);
   if(peersError||!peers?.length){
@@ -917,6 +942,7 @@ async function openConversation(conversation,peer,skipQueueRetry=false) {
   document.getElementById("conversation-name").textContent=peer.display_name||peer.username;
   document.getElementById("conversation-status").textContent=peer.status||"Не в сети";
   document.getElementById("conversation-avatar").textContent=initials(peer);
+  refreshActivePeerStatus(peer.id,conversation.id);
   messageList.innerHTML="";
   showScreen("conversation");
   const settingsPanel=document.getElementById("chat-settings-panel");
