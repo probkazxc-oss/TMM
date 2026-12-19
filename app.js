@@ -708,7 +708,7 @@ function renderMessageSelection(){
   selectionToolbar.querySelector(".selection-count").textContent="Выбрано: "+rows.length;
   selectionToolbar.querySelector("[data-selection-delete]").hidden=!rows.length||rows.some(row=>row._tmmMessage?.sender_id!==currentUser?.id);
   selectionToolbar.querySelector("[data-selection-reply]").hidden=rows.length!==1||!rows[0]?true:!rows[0]._tmmMessage?.id;
-selectionToolbar.querySelector("[data-selection-edit]").hidden=rows.length!==1||!rows[0]||rows[0]._tmmMessage?.sender_id!==currentUser?.id||rows[0]._tmmMessage?.message_type!=="text"||rows[0]._tmmMessage?.pending||!rows[0]._tmmMessage?.id;
+selectionToolbar.querySelector("[data-selection-edit]").hidden=rows.length!==1||!rows[0]||rows[0]._tmmMessage?.sender_id!==currentUser?.id||rows[0]._tmmMessage?.message_type==="image"||typeof rows[0]._tmmMessage?.body!=="string"||rows[0]._tmmMessage?.pending||!rows[0]._tmmMessage?.id;
 }
 function toggleMessageSelection(row){
   if(!row)return;
@@ -991,7 +991,7 @@ async function jumpToRepliedMessage(messageId){
   }
 }
 function setEditTarget(message){
-  if(!message?.id||message.pending||message.sender_id!==currentUser?.id||message.message_type!=="text")return;
+  if(!message?.id||message.pending||message.sender_id!==currentUser?.id||message.message_type==="image"||typeof message.body!=="string")return;
   clearReplyTarget();
   editDraftBefore=messageInput.value;
   editTarget=message;
