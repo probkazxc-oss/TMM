@@ -1,17 +1,17 @@
 :root{color-scheme:dark;--bg:#100f13;--panel:#19171e;--panel-2:#211e28;--line:#2c2833;--text:#f4f1f7;--muted:#928b9b;--accent:#9870ed;--accent-strong:#8258df;--safe-bottom:env(safe-area-inset-bottom,0px)}
 *{box-sizing:border-box}
-html,body{margin:0;min-height:100%;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,"Segoe UI",sans-serif}
-body{min-height:100dvh}
+html,body{width:100%;height:100%;margin:0;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,"Segoe UI",sans-serif}
+body{height:100dvh;min-height:0;overflow:hidden}
 button,input{font:inherit}
 button{color:inherit}
-.app-shell{width:min(100%,680px);min-height:100dvh;margin:0 auto;display:flex;flex-direction:column;background:var(--bg);position:relative}
+.app-shell{width:min(100%,680px);height:100dvh;min-height:0;margin:0 auto;display:flex;flex-direction:column;background:var(--bg);position:relative;overflow:hidden}
 .topbar{height:62px;padding:0 20px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--line);background:rgba(16,15,19,.96)}
 .brand{display:flex;align-items:center;gap:10px;color:var(--text);font-weight:700;letter-spacing:.04em;text-decoration:none;font-size:17px}
 .brand-mark{width:29px;height:29px;display:grid;place-items:center;border-radius:9px;background:var(--accent);color:white;font-size:19px}
 .connection{display:flex;align-items:center;gap:7px;color:var(--muted);font-size:11px}
 .connection i{width:7px;height:7px;border-radius:50%;background:#d4a34e;display:block}
 .connection.online i{background:#57c78a}
-.view{flex:1;min-height:0;padding:27px 20px calc(92px + var(--safe-bottom));overflow-y:auto;overscroll-behavior:contain}
+.view{flex:1 1 0%;height:0;min-height:0;padding:27px 20px calc(92px + var(--safe-bottom));overflow-y:auto;overscroll-behavior:contain}
 .view.conversation-open{overflow:hidden}
 .screen{display:none;animation:appear .16s ease-out}
 .screen.active{display:block}
@@ -92,14 +92,14 @@ h1{font-size:29px;line-height:1.1;letter-spacing:-.04em;margin:0;font-weight:700
 .chat-row-meta small,.chat-row-meta time{font-size:9px;color:var(--muted);white-space:nowrap}
 .person-avatar{width:43px;height:43px;flex:0 0 43px;border-radius:14px;font-size:17px}
 .person-action{border:1px solid #493a63;border-radius:10px;background:#2a2138;color:#d5c4ff;padding:8px 10px;font-size:10px;font-weight:600;white-space:nowrap}
-.conversation-screen{height:100%;min-height:0;display:none;flex-direction:column}
+.conversation-screen{height:100%;min-height:0;flex:0 1 auto;display:none;flex-direction:column;overflow:hidden}
 .conversation-screen.active{display:flex}
 .conversation-heading{display:flex;align-items:center;gap:12px;padding:0 0 14px;border-bottom:1px solid var(--line)}
 .back-button{width:38px;height:38px;border:1px solid var(--line);border-radius:12px;background:var(--panel);font-size:25px;color:#c9b5ff}
 .conversation-person{display:flex;align-items:center;gap:10px;min-width:0}
 .conversation-person h2{font-size:14px;margin:0 0 4px}
 .small-avatar{width:38px;height:38px;border-radius:13px;font-size:16px}
-.message-list{flex:1;min-height:0;max-height:none;overflow-y:auto;overscroll-behavior:contain;display:flex;flex-direction:column;gap:8px;padding:16px 2px}
+.message-list{flex:1 1 0%;height:0;min-height:0;max-height:none;overflow-x:hidden;overflow-y:auto;overscroll-behavior-y:contain;-webkit-overflow-scrolling:touch;touch-action:pan-y;display:flex;flex-direction:column;gap:8px;padding:16px 2px}
 .message-row{display:flex;width:100%}
 .message-row.outgoing{justify-content:flex-end}
 .message-row.incoming{justify-content:flex-start}
@@ -127,7 +127,7 @@ h1{font-size:29px;line-height:1.1;letter-spacing:-.04em;margin:0;font-weight:700
 .message-selection-toolbar button:disabled{opacity:.5}
 .message-selection-toolbar button[hidden]{display:none}
 .message-body{-webkit-user-select:none!important;user-select:none!important;-webkit-touch-callout:none!important}
-.message-composer{display:flex;align-items:flex-end;gap:9px;padding:10px 0 calc(6px + var(--safe-bottom));border-top:1px solid var(--line);background:var(--bg)}
+.message-composer{flex:0 0 auto;display:flex;align-items:flex-end;gap:9px;padding:10px 0 calc(6px + var(--safe-bottom));border-top:1px solid var(--line);background:var(--bg)}
 .message-composer textarea{flex:1;min-height:44px;max-height:120px;resize:vertical;border:1px solid var(--line);border-radius:13px;background:var(--panel);color:var(--text);padding:12px;font:inherit;font-size:13px;outline:0}
 .message-composer textarea:focus{border-color:#8061b7}
 .send-button{width:44px;height:44px;border:0;border-radius:13px;background:var(--accent-strong);color:white;font-size:19px}
