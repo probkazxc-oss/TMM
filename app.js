@@ -678,10 +678,17 @@ let selectionBackEntry = false;
 let messageHoldTimer = null;
 let holdTargetRow = null;
 let suppressMessageClick = false;
+let replyTarget=null;
+const replyComposerPreview=document.createElement("div");
+replyComposerPreview.className="reply-composer-preview";
+replyComposerPreview.hidden=true;
+replyComposerPreview.innerHTML='<div class="reply-composer-copy"><b>Ответ на сообщение</b><span></span></div><button type="button" aria-label="Отменить ответ">×</button>';
+messageForm.parentElement.insertBefore(replyComposerPreview,messageForm);
+replyComposerPreview.querySelector("button").addEventListener("click",clearReplyTarget);
 const selectionToolbar = document.createElement("div");
 selectionToolbar.className = "message-selection-toolbar";
 selectionToolbar.hidden = true;
-selectionToolbar.innerHTML = '<span class="selection-count">Выбрано: 0</span><button type="button" data-selection-delete>Удалить</button><button type="button" data-selection-cancel aria-label="Отменить выделение">Отмена</button>';
+selectionToolbar.innerHTML = '<span class="selection-count">Выбрано: 0</span><button type="button" data-selection-reply>Ответить</button><button type="button" data-selection-delete>Удалить</button><button type="button" data-selection-cancel aria-label="Отменить выделение">Отмена</button>';
 messageList.parentElement.insertBefore(selectionToolbar,messageList);
 function renderMessageSelection(){
   messageList.querySelectorAll(".message-row").forEach(row=>row.classList.toggle("selected",selectedMessages.has(row)));
@@ -690,6 +697,7 @@ function renderMessageSelection(){
   selectionToolbar.hidden=rows.length===0;
   selectionToolbar.querySelector(".selection-count").textContent="Выбрано: "+rows.length;
   selectionToolbar.querySelector("[data-selection-delete]").hidden=!rows.length||rows.some(row=>row._tmmMessage?.sender_id!==currentUser?.id);
+  selectionToolbar.querySelector("[data-selection-reply]").hidden=rows.length!==1||!rows[0]?true:!rows[0]._tmmMessage?.id;
 }
 function toggleMessageSelection(row){
   if(!row)return;
@@ -716,6 +724,13 @@ selectionToolbar.querySelector("[data-selection-delete]").addEventListener("clic
   clearMessageSelection();
 });
 selectionToolbar.querySelector("[data-selection-cancel]").addEventListener("click",clearMessageSelection);
+selectionToolbar.querySelector("[data-selection-reply]").addEventListener("click",()=>{
+  const row=[...selectedMessages].find(item=>item.isConnected);
+  if(!row?._tmmMessage)return;
+  setReplyTarget(row._tmmMessage);
+  clearMessageSelection();
+  messageInput.focus();
+});
 messageList.addEventListener("pointerdown",event=>{
   const row=event.target.closest(".message-row");
   if(!row)return;
@@ -871,6 +886,52 @@ function cacheConversationMessage(message){
   }).catch(()=>{});
   cacheWriteQueues.set(key,next);
 }
+function replyAuthorName(senderId){
+  if(senderId&&senderId===currentUser?.id)return currentProfile?.display_name||currentProfile?.username||"Вы";
+  return activePeer?.display_name||activePeer?.username||"Собеседник";
+}
+function replySnippet(message){
+  if(message.reply_to_message_type==="image")return "Фотография";
+  return message.reply_to_body||"Сообщение";
+}
+function setReplyTarget(message){
+  if(!message?.id||message.pending){
+    window.alert("Сначала дождись отправки сообщения, затем можно будет на него ответить.");
+    return;
+  }
+  replyTarget=message;
+  replyComposerPreview.querySelector("b").textContent="Ответ на сообщение · "+replyAuthorName(message.sender_id);
+  replyComposerPreview.querySelector("span").textContent=message.message_type==="image"?"Фотография":(message.body||"Сообщение");
+  replyComposerPreview.hidden=false;
+}
+function clearReplyTarget(){
+  replyTarget=null;
+  replyComposerPreview.hidden=true;
+  replyComposerPreview.querySelector("span").textContent="";
+}
+async function jumpToRepliedMessage(messageId){
+  if(!messageId)return;
+  let target=[...messageList.querySelectorAll(".message-row")].find(row=>row.dataset.messageId===messageId);
+  if(!target&&sb&&navigator.onLine){
+    const {data,error}=await sb.from("messages")
+      .select("id,client_message_id,conversation_id,sender_id,body,message_type,created_at,reply_to_message_id,reply_to_body,reply_to_sender_id,reply_to_message_type")
+      .eq("id",messageId).eq("conversation_id",activeConversation?.id||"").maybeSingle();
+    if(!error&&data){
+      let attachment=null;
+      if(data.message_type==="image"){
+        const result=await sb.from("message_attachments").select("message_id,storage_path,file_name,mime_type,byte_size").eq("message_id",data.id).maybeSingle();
+        attachment=result.data||null;
+      }
+      addMessageToView({...data,attachment});
+      target=[...messageList.querySelectorAll(".message-row")].find(row=>row.dataset.messageId===messageId);
+    }
+  }
+  if(target){
+    target.scrollIntoView({behavior:"smooth",block:"center"});
+    target.classList.add("reply-highlight");
+    window.setTimeout(()=>target.classList.remove("reply-highlight"),1300);
+  }
+}
 function addMessageToView(message) {
   if (!messageList || !message) return;
   const id = message.id || message.client_message_id;
@@ -884,6 +945,21 @@ function addMessageToView(message) {
   row._tmmMessage = message;
   const bubble = document.createElement("div");
   bubble.className = "message-bubble";
+  if(message.reply_to_body!==null&&message.reply_to_body!==undefined||message.reply_to_message_type){
+    const quote=document.createElement("button");
+    quote.type="button";
+    quote.className="message-reply-preview";
+    const author=document.createElement("b");
+    author.textContent=replyAuthorName(message.reply_to_sender_id);
+    const excerpt=document.createElement("span");
+    excerpt.textContent=replySnippet(message);
+    quote.append(author,excerpt);
+    quote.addEventListener("click",event=>{
+      event.stopPropagation();
+      jumpToRepliedMessage(message.reply_to_message_id);
+    });
+    bubble.append(quote);
+  }
   if (message.message_type === "image" && message.attachment?.storage_path) {
     const image = document.createElement("img");
     image.className = "message-image";
@@ -1244,6 +1320,7 @@ async function deleteMessage(message,row,button){
 async function openConversation(conversation,peer,skipQueueRetry=false) {
   clearMessageSelection();
   if(activeScreen!=="conversation")pushBackEntry();
+  clearReplyTarget();
   activeConversation=conversation;
   activePeer=peer;
   loadedMessages=new Map();
@@ -1270,7 +1347,7 @@ async function openConversation(conversation,peer,skipQueueRetry=false) {
     messageInput.blur();
     return;
   }
-  const {data,error}=await client.from("messages").select("id,client_message_id,conversation_id,sender_id,body,message_type,created_at")
+  const {data,error}=await client.from("messages").select("id,client_message_id,conversation_id,sender_id,body,message_type,created_at,reply_to_message_id,reply_to_body,reply_to_sender_id,reply_to_message_type")
     .eq("conversation_id",conversation.id).order("created_at",{ascending:true}).limit(50);
   if(error||client!==sb||currentUser?.id!==userId){
     if(!cachedMessages?.length)messageList.innerHTML='<p class="inline-error">Не удалось загрузить сообщения. Ранее сохранённая история, если она есть, остаётся доступной.</p>';
@@ -1447,7 +1524,8 @@ photoInput?.addEventListener("change",async()=>{
       contentType:prepared.type||"image/jpeg",upsert:false
     });
     if(uploadError)throw uploadError;
-    const pending={client_message_id:crypto.randomUUID(),conversation_id:activeConversation.id,sender_id:currentUser.id,body:null,message_type:"image",created_at:new Date().toISOString()};
+    const reply=replyTarget?{reply_to_message_id:replyTarget.id,reply_to_body:replyTarget.message_type==="image"?"Фотография":(replyTarget.body||"Сообщение"),reply_to_sender_id:replyTarget.sender_id,reply_to_message_type:replyTarget.message_type}:{};
+    const pending={client_message_id:crypto.randomUUID(),conversation_id:activeConversation.id,sender_id:currentUser.id,body:null,message_type:"image",created_at:new Date().toISOString(),...reply};
     const {data:message,error:messageError}=await sb.from("messages").insert(pending).select().single();
     if(messageError){
       await sb.storage.from("chat-attachments").remove([path]);
@@ -1463,6 +1541,7 @@ photoInput?.addEventListener("change",async()=>{
       throw attachmentError;
     }
     addMessageToView({...message,attachment});
+    clearReplyTarget();
     refreshChats();
   }catch(error){
     window.alert(error?.message||"Не удалось отправить фотографию.");
@@ -1473,8 +1552,10 @@ messageForm?.addEventListener("submit",async event=>{
   if(!activeConversation||!currentUser)return;
   const body=messageInput.value.trim();
   if(!body)return;
-  const pending={client_message_id:crypto.randomUUID(),conversation_id:activeConversation.id,sender_id:currentUser.id,body,message_type:"text",created_at:new Date().toISOString()};
+  const reply=replyTarget?{reply_to_message_id:replyTarget.id,reply_to_body:replyTarget.message_type==="image"?"Фотография":(replyTarget.body||"Сообщение"),reply_to_sender_id:replyTarget.sender_id,reply_to_message_type:replyTarget.message_type}:{};
+  const pending={client_message_id:crypto.randomUUID(),conversation_id:activeConversation.id,sender_id:currentUser.id,body,message_type:"text",created_at:new Date().toISOString(),...reply};
   messageInput.value="";
+  clearReplyTarget();
   if(!navigator.onLine){
     const queue=queuedMessages();queue.push(pending);saveQueuedMessages(queue);
     addMessageToView({...pending,pending:true});return;
