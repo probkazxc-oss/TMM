@@ -1067,8 +1067,10 @@ function updateNavUnreadBadge(total){
   badge.hidden=count===0;
   badge.setAttribute("aria-label",count+` непрочитанных сообщений`);
 }
-function renderChatRows(items){
-  const total=(items||[]).reduce((sum,item)=>sum+Math.max(0,Number(item.unreadCount)||0),0);
+function renderChatRows(items,totalUnread=null){
+  const total=totalUnread===null
+    ?(items||[]).reduce((sum,item)=>sum+Math.max(0,Number(item.unreadCount)||0),0)
+    :Math.max(0,Number(totalUnread)||0);
   updateNavUnreadBadge(total);
   if(!items?.length){
     chatList.innerHTML='<div class="empty-state"><div class="empty-icon">✉</div><h2>Пока тихо</h2><p>Когда появятся диалоги, они будут здесь.</p><button class="primary-button" data-go="contacts">Найти человека</button></div>';
@@ -1127,7 +1129,8 @@ async function refreshChats(options={}){
   const items=conversations.map(c=>{const peerId=c.participant_a===userId?c.participant_b:c.participant_a;return{conversation:c,peer:peerMap.get(peerId)||{id:peerId,username:"пользователь",display_name:"Пользователь",status:"Не в сети"},last:lastMap.get(c.id)||null,unreadCount:unreadMap.get(c.id)||0};})
     .sort((a,b)=>new Date(b.last?.created_at||b.conversation.created_at)-new Date(a.last?.created_at||a.conversation.created_at));
   await writeTmmCache("chatLists",userId,items);
-  renderChatRows(items);
+  const totalUnread=[...unreadMap.values()].reduce((sum,count)=>sum+count,0);
+  renderChatRows(items,totalUnread);
 }
 async function deleteMessage(message,row,button){
   if(!currentUser||!message||!row)return false;
@@ -1208,7 +1211,11 @@ async function openConversation(conversation,peer,skipQueueRetry=false) {
   loadedMessages=new Map();
   messageList.innerHTML="";
   completeMessages.forEach(message=>addMessageToView(message));
-  await Promise.all([markIncomingReceipts(messages,true),settingsPromise]);
+  const [readResult]=await Promise.all([
+    client.rpc("mark_tmm_conversation_read",{p_conversation_id:conversation.id}),
+    settingsPromise
+  ]);
+  if(readResult?.error)console.warn("TMM conversation read mark failed:",readResult.error.message);
   await refreshChats();
   queuedMessages().filter(m=>m.conversation_id===conversation.id).forEach(m=>addMessageToView({...m,pending:true}));
   if(messageChannel) await sb.removeChannel(messageChannel);
