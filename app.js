@@ -32,6 +32,7 @@ function showScreen(name) {
     lastSectionBeforeConversation = activeScreen;
   }
   activeScreen = name;
+  view.classList.toggle("conversation-open", name === "conversation");
   authScreen.classList.remove("active");
   screens.forEach(screen => screen.classList.toggle("active", screen.dataset.screen === name));
   navItems.forEach(item => item.classList.toggle("selected", item.dataset.go === name));
@@ -43,6 +44,7 @@ function showScreen(name) {
 function showAuthScreen() {
   hideStartupScreen();
   activeScreen = "auth";
+  view.classList.remove("conversation-open");
   screens.forEach(screen => screen.classList.remove("active"));
   authScreen.classList.add("active");
   bottomNav.classList.remove("visible");
@@ -846,7 +848,8 @@ async function refreshChats(options={}){
   if(!currentUser)return;
   const userId=currentUser.id;
   const cached=await readTmmCache("chatLists",userId);
-  if(cached?.length)renderChatRows(cached);
+  if(cached?.length)renderChatRows(cached.map(item=>item.peer?.status==="В сети"
+    ?{...item,peer:{...item.peer,status:"Не в сети"}}:item));
   if(options.cacheOnly||!sb||!navigator.onLine)return;
   const client=sb;
   const {data:conversations,error}=await client.from("conversations").select("id,participant_a,participant_b,created_at,last_message_at")
