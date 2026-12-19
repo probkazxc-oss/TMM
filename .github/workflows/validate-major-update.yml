@@ -84,6 +84,9 @@ jobs:
           p.write_text(s)
           print(f"Patched {p}")
           PY
+      - name: Set stable Android user directory
+        run: echo "ANDROID_USER_HOME=$HOME/.android" >> "$GITHUB_ENV"
+
       - name: Restore stable Android debug signing key
         uses: actions/cache@v4
         with:
@@ -118,7 +121,13 @@ jobs:
           keytool -list -v -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey | grep -E "SHA256:|SHA1:|Owner:|Issuer:"
       - name: Report Gradle debug signing configuration
         working-directory: android
-        run: ./gradlew :app:signingReport
+        run: |
+          ./gradlew :app:signingReport | tee signing-report.txt
+          grep -F "Store: $HOME/.android/debug.keystore" signing-report.txt
+          if grep -q "Error: Missing keystore" signing-report.txt; then
+            echo "Gradle cannot find the cached signing key."
+            exit 1
+          fi
 
       - name: Build installable Android APK
         working-directory: android
@@ -131,7 +140,12 @@ jobs:
           BUILD_TOOLS="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n1)"
           "$BUILD_TOOLS/apksigner" verify --verbose "$APK"
           echo "APK signer certificate:"
-          "$BUILD_TOOLS/apksigner" verify --print-certs "$APK"
+          "$BUILD_TOOLS/apksigner" verify --print-certs "$APK" | tee signer-report.txt
+          EXPECTED="$(keytool -list -v -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey | awk '/SHA256:/{gsub(":", "", $2); print tolower($2)}')"
+          ACTUAL="$(awk '/certificate SHA-256 digest:/{print tolower($NF)}' signer-report.txt)"
+          test -n "$EXPECTED"
+          test "$EXPECTED" = "$ACTUAL"
+          echo "APK signature matches the persistent cached keystore."
 
       - name: Upload installable APK
         uses: actions/upload-artifact@v4
