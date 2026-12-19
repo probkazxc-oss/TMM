@@ -312,6 +312,89 @@ let messageChannel = null;
 let contactSearchTimer = null;
 let chatRefreshTimer = null;
 let loadedMessages = new Map();
+let selectedMessages = new Set();
+let messageHoldTimer = null;
+let holdTargetRow = null;
+let suppressMessageClick = false;
+const selectionToolbar = document.createElement("div");
+selectionToolbar.className = "message-selection-toolbar";
+selectionToolbar.hidden = true;
+selectionToolbar.innerHTML = '<span class="selection-count">Выбрано: 0</span><button type="button" data-selection-copy>Копировать</button><button type="button" data-selection-delete>Удалить</button><button type="button" data-selection-cancel aria-label="Отменить выделение">Отмена</button>';
+messageList.parentElement.insertBefore(selectionToolbar,messageList);
+function renderMessageSelection(){
+  messageList.querySelectorAll(".message-row").forEach(row=>row.classList.toggle("selected",selectedMessages.has(row)));
+  const rows=[...selectedMessages].filter(row=>row.isConnected);
+  selectedMessages=new Set(rows);
+  selectionToolbar.hidden=rows.length===0;
+  selectionToolbar.querySelector(".selection-count").textContent="Выбрано: "+rows.length;
+  selectionToolbar.querySelector("[data-selection-delete]").hidden=!rows.length||rows.some(row=>row._tmmMessage?.sender_id!==currentUser?.id);
+}
+function toggleMessageSelection(row){
+  if(!row)return;
+  if(selectedMessages.has(row))selectedMessages.delete(row);else selectedMessages.add(row);
+  renderMessageSelection();
+}
+function clearMessageSelection(){
+  selectedMessages.clear();
+  renderMessageSelection();
+}
+async function copySelectedMessages(){
+  const text=[...selectedMessages].filter(row=>row.isConnected).sort((a,b)=>{
+    const children=[...messageList.children];return children.indexOf(a)-children.indexOf(b);
+  }).map(row=>row.querySelector(".message-body")?.innerText||"").filter(Boolean).join("\n");
+  if(!text)return;
+  try{
+    if(navigator.clipboard?.writeText)await navigator.clipboard.writeText(text);
+    else{
+      const field=document.createElement("textarea");field.value=text;field.style.position="fixed";field.style.opacity="0";
+      document.body.append(field);field.select();document.execCommand("copy");field.remove();
+    }
+    clearMessageSelection();
+  }catch{}
+}
+selectionToolbar.querySelector("[data-selection-copy]").addEventListener("click",copySelectedMessages);
+selectionToolbar.querySelector("[data-selection-delete]").addEventListener("click",async()=>{
+  const rows=[...selectedMessages].filter(row=>row.isConnected);
+  if(!rows.length||rows.some(row=>row._tmmMessage?.sender_id!==currentUser?.id))return;
+  const button=selectionToolbar.querySelector("[data-selection-delete]");
+  button.disabled=true;
+  for(const row of rows)await deleteMessage(row._tmmMessage,row,null);
+  button.disabled=false;
+  clearMessageSelection();
+});
+selectionToolbar.querySelector("[data-selection-cancel]").addEventListener("click",clearMessageSelection);
+messageList.addEventListener("pointerdown",event=>{
+  const row=event.target.closest(".message-row");
+  if(!row)return;
+  if(selectedMessages.has(row)&&event.target.closest(".message-body")){
+    suppressMessageClick=true;
+    return;
+  }
+  if(event.pointerType==="mouse"&&event.button!==0)return;
+  clearTimeout(messageHoldTimer);
+  holdTargetRow=row;
+  suppressMessageClick=false;
+  event.preventDefault();
+  messageHoldTimer=window.setTimeout(()=>{
+    if(holdTargetRow===row&&row.isConnected){
+      if(!selectedMessages.has(row))toggleMessageSelection(row);
+      suppressMessageClick=true;
+    }
+  },480);
+});
+["pointerup","pointercancel","pointerleave"].forEach(type=>messageList.addEventListener(type,()=>{
+  clearTimeout(messageHoldTimer);messageHoldTimer=null;holdTargetRow=null;
+}));
+messageList.addEventListener("click",event=>{
+  const row=event.target.closest(".message-row");
+  if(!row)return;
+  if(suppressMessageClick){suppressMessageClick=false;return;}
+  if(selectedMessages.size)toggleMessageSelection(row);
+});
+messageList.addEventListener("contextmenu",event=>{
+  if(!event.target.closest(".message-row.selected .message-body"))event.preventDefault();
+});
+
 
 function escapeHTML(value) {
   return String(value ?? "").replace(/[&<>"']/g, char => ({
@@ -344,6 +427,7 @@ function addMessageToView(message) {
   const row = document.createElement("div");
   row.className = "message-row " + (own ? "outgoing" : "incoming");
   row.dataset.messageId = id || "";
+  row._tmmMessage = message;
   const bubble = document.createElement("div");
   bubble.className = "message-bubble";
   const body = document.createElement("div");
@@ -353,15 +437,6 @@ function addMessageToView(message) {
   meta.className = "message-meta";
   meta.textContent = timeLabel(message.created_at) + (message.pending ? " · отправляется" : "");
   bubble.append(body,meta);
-  if(own){
-    const remove=document.createElement("button");
-    remove.type="button";
-    remove.className="message-delete";
-    remove.textContent="Удалить";
-    remove.setAttribute("aria-label","Удалить сообщение");
-    remove.addEventListener("click",()=>deleteMessage(message,row,remove));
-    bubble.append(remove);
-  }
   row.append(bubble);
   messageList.append(row);
   messageList.scrollTop = messageList.scrollHeight;
@@ -479,33 +554,33 @@ async function refreshChats() {
   });
 }
 async function deleteMessage(message,row,button){
-  if(!currentUser||!message||!row)return;
+  if(!currentUser||!message||!row)return false;
   if(button)button.disabled=true;
   const clientId=message.client_message_id||"";
   const queue=queuedMessages();
   const queued=clientId&&queue.some(item=>item.client_message_id===clientId);
   if(queued){
-    saveQueuedMessages(queue.filter(item=>item.client_message_id!==clientId));
     if(navigator.onLine){
       const {error}=await sb.from("messages").delete().eq("sender_id",currentUser.id).eq("client_message_id",clientId);
-      if(error){if(button)button.disabled=false;const meta=row.querySelector(".message-meta");if(meta)meta.textContent="Не удалось удалить";return;}
+      if(error){if(button)button.disabled=false;const meta=row.querySelector(".message-meta");if(meta)meta.textContent="Не удалось удалить";return false;}
     }
-    row.remove();
-    if(clientId)loadedMessages.delete(clientId);
-    refreshChats();
-    return;
-  }
-  const base=sb.from("messages").delete().eq("sender_id",currentUser.id);
-  const result=message.id?await base.eq("id",message.id):clientId?await base.eq("client_message_id",clientId):{error:new Error("Не удалось определить сообщение")};
-  if(result.error){
-    if(button)button.disabled=false;
-    const meta=row.querySelector(".message-meta");if(meta)meta.textContent="Не удалось удалить";
-    return;
+    saveQueuedMessages(queue.filter(item=>item.client_message_id!==clientId));
+  }else{
+    const base=sb.from("messages").delete().eq("sender_id",currentUser.id);
+    const result=message.id?await base.eq("id",message.id):clientId?await base.eq("client_message_id",clientId):{error:new Error("Не удалось определить сообщение")};
+    if(result.error){
+      if(button)button.disabled=false;
+      const meta=row.querySelector(".message-meta");if(meta)meta.textContent="Не удалось удалить";
+      return false;
+    }
   }
   row.remove();
   if(message.id)loadedMessages.delete(message.id);
   if(clientId)loadedMessages.delete(clientId);
+  selectedMessages.delete(row);
+  renderMessageSelection();
   refreshChats();
+  return true;
 }
 async function openConversation(conversation,peer,skipQueueRetry=false) {
   activeConversation=conversation;
@@ -515,6 +590,7 @@ async function openConversation(conversation,peer,skipQueueRetry=false) {
   document.getElementById("conversation-status").textContent=peer.status||"Не в сети";
   document.getElementById("conversation-avatar").textContent=initials(peer);
   messageList.innerHTML="";
+  clearMessageSelection();
   showScreen("conversation");
   const {data,error}=await sb.from("messages")
     .select("id,client_message_id,conversation_id,sender_id,body,message_type,created_at")
@@ -531,7 +607,8 @@ async function openConversation(conversation,peer,skipQueueRetry=false) {
     .on("postgres_changes",{event:"DELETE",schema:"public",table:"messages",filter:"conversation_id=eq."+conversation.id},payload=>{
       const deletedId=payload.old?.id;
       if(deletedId){
-        messageList.querySelector(`[data-message-id="${deletedId}"]`)?.remove();
+        const deletedRow=messageList.querySelector(`[data-message-id="${deletedId}"]`);
+        if(deletedRow){selectedMessages.delete(deletedRow);deletedRow.remove();renderMessageSelection();}
         loadedMessages.delete(deletedId);
       }
       refreshChats();
@@ -559,7 +636,7 @@ messageForm?.addEventListener("submit",async event=>{
     if(row)row.textContent="Не отправлено · повторим при соединении";
   }else{
     const row=messageList.querySelector(`[data-message-id="${pending.client_message_id}"]`);
-    if(row){row.dataset.messageId=data.id;row.querySelector(".message-meta").textContent=timeLabel(data.created_at);}
+    if(row){row.dataset.messageId=data.id;row._tmmMessage=data;row.querySelector(".message-meta").textContent=timeLabel(data.created_at);}
     loadedMessages.set(data.id,true);
   }
   refreshChats();
