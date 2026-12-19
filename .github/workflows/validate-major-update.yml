@@ -105,6 +105,11 @@ jobs:
               -dname "CN=Android Debug,O=Android,C=US" \
               -keyalg RSA -keysize 2048 -validity 10000
           fi
+          # Android Gradle Plugin may resolve the debug key through XDG_CONFIG_HOME.
+          # Keep the same cached key at both known Android user-home locations.
+          CONFIG_ANDROID_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/.android"
+          mkdir -p "$CONFIG_ANDROID_DIR"
+          cp -f "$HOME/.android/debug.keystore" "$CONFIG_ANDROID_DIR/debug.keystore"
 
       - name: Diagnose Android signing identity
         run: |
@@ -123,7 +128,7 @@ jobs:
         working-directory: android
         run: |
           ./gradlew :app:signingReport | tee signing-report.txt
-          grep -F "Store: $HOME/.android/debug.keystore" signing-report.txt
+          grep -E "Store: ($HOME/.android/debug.keystore|${XDG_CONFIG_HOME:-$HOME/.config}/.android/debug.keystore)" signing-report.txt
           if grep -q "Error: Missing keystore" signing-report.txt; then
             echo "Gradle cannot find the cached signing key."
             exit 1
