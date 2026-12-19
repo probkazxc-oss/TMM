@@ -21,6 +21,7 @@ authScreen.classList.remove("active");
 const bottomNav = document.querySelector(".bottom-nav");
 let activeScreen = "chats";
 let lastSectionBeforeConversation = "chats";
+let conversationBackEntry=false;
 function pushBackEntry() {
   try { window.history.pushState({ tmmBack: true }, "", window.location.href); } catch {}
 }
@@ -1417,15 +1418,13 @@ function renderChatRows(items,totalUnread=null){
     const c=item.conversation,peer=item.peer||{id:c.participant_a===currentUser.id?c.participant_b:c.participant_a,username:"пользователь",display_name:"Пользователь",status:"Не в сети"},last=item.last;
     const unread=Math.max(0,Number(item.unreadCount)||0);
     return `<button class="chat-row" type="button" data-open-chat="${c.id}" data-peer-id="${peer.id}">
-<span class="person-profile-trigger" data-view-profile="${escapeHTML(peer.id)}">${avatarMarkup(peer,"person-avatar")}</span>
-      <span class="chat-row-main"><b data-view-profile="${escapeHTML(peer.id)}">${escapeHTML(peer.display_name||peer.username)}</b><small>${escapeHTML(last?.message_type==="image"?"📷 Фотография":(last?.body||"Начните общение"))}</small></span>
+<span class="chat-row-avatar">${avatarMarkup(peer,"person-avatar")}</span>
+      <span class="chat-row-main"><b>${escapeHTML(peer.display_name||peer.username)}</b><small>${escapeHTML(last?.message_type==="image"?"📷 Фотография":(last?.body||"Начните общение"))}</small></span>
       <span class="chat-row-meta"><small>${escapeHTML(peer.status||"Не в сети")}</small><time>${escapeHTML(timeLabel(last?.created_at))}</time>${unread?'<span class="unread-badge" aria-label="'+unread+' непрочитанных">'+(unread>99?'99+':unread)+'</span>':''}</span>
     </button>`;
   }).join("");
-  bindPersonProfileTriggers(chatList);
   chatList.querySelectorAll("[data-open-chat]").forEach(button=>{
-    button.addEventListener("click",async event=>{
-      if(event.target.closest("[data-view-profile]"))return;
+    button.addEventListener("click",async ()=>{
       const item=items.find(x=>x.conversation.id===button.dataset.openChat);
       if(item)await openConversation(item.conversation,item.peer||{id:button.dataset.peerId,username:"пользователь",display_name:"Пользователь",status:"Не в сети"});
     });
@@ -1501,16 +1500,21 @@ async function deleteMessage(message,row,button){
 }
 async function openConversation(conversation,peer,skipQueueRetry=false) {
   clearMessageSelection();
-  if(activeScreen!=="conversation")pushBackEntry();
+  if(activeScreen!=="conversation"){
+    pushBackEntry();
+    conversationBackEntry=true;
+  }
   clearReplyTarget();
   if(editTarget){clearEditTarget(true);messageInput.value="";}
   activeConversation=conversation;
   activePeer=peer;
-  const conversationPerson=document.querySelector(".conversation-person");
-  if(conversationPerson){
-    conversationPerson.dataset.viewProfile=peer.id;
-    conversationPerson.onclick=()=>openPersonProfile(peer.id);
-  }
+  const conversationAvatar=document.getElementById("conversation-avatar");
+  const conversationName=document.getElementById("conversation-name");
+  [conversationAvatar,conversationName].forEach(element=>{
+    if(!element)return;
+    element.dataset.viewProfile=peer.id;
+    element.onclick=()=>openPersonProfile(peer.id);
+  });
   loadedMessages=new Map();
   document.getElementById("conversation-name").textContent=peer.display_name||peer.username;
   document.getElementById("conversation-status").textContent=peer.status||"Не в сети";
@@ -1660,8 +1664,12 @@ function leaveConversation() {
   showScreen(destination);
 }
 document.getElementById("back-to-chats")?.addEventListener("click",()=>{
-  if(activeScreen==="conversation"&&window.history.state?.tmmBack)window.history.back();
-  else leaveConversation();
+  if(activeScreen==="conversation"&&conversationBackEntry&&window.history.state?.tmmBack){
+    window.history.back();
+  }else{
+    conversationBackEntry=false;
+    leaveConversation();
+  }
 });
 document.getElementById("chat-settings")?.addEventListener("click",()=>{
   const panel=document.getElementById("chat-settings-panel");
@@ -1974,6 +1982,7 @@ window.addEventListener("popstate",()=>{
   }else if(addingAccount&&document.getElementById("cancel-add-account")&&!document.getElementById("cancel-add-account").hidden){
     document.getElementById("cancel-add-account").click();
   }else if(activeScreen==="conversation"){
+    conversationBackEntry=false;
     leaveConversation();
   }else if(currentUser&&activeScreen!=="chats"){
     showScreen("chats");
