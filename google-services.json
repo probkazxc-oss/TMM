@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "824300662594",
+    "project_id": "tmm-massanger",
+    "storage_bucket": "tmm-massanger.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:824300662594:android:79fcbc77f7b29b716fa2db",
+        "android_client_info": {
+          "package_name": "com.tmm.messenger"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCDiKiLD9bdc1lsREJdwg_tHj3JGfnBxCw"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
