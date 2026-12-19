@@ -30,6 +30,10 @@ function showAuthScreen() {
   window.scrollTo({ top: 0, behavior: "auto" });
 }
 
+document.querySelector(".brand")?.addEventListener("click", event => {
+  event.preventDefault();
+  if (currentUser) showScreen("chats");
+});
 document.querySelectorAll("[data-go]").forEach(button => {
   button.addEventListener("click", () => showScreen(button.dataset.go));
 });
