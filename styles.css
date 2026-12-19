@@ -223,3 +223,12 @@ body[data-wallpaper="neon"] .wallpaper-choice.selected{border-color:#31d9f2}
 body[data-wallpaper="forest"] .wallpaper-choice.selected{border-color:#8fd59b}
 body[data-wallpaper="space"] .wallpaper-choice.selected{border-color:#c49aff}
 body[data-wallpaper="secret"] .wallpaper-choice.selected{border-color:#d2ae7c}
+
+/* Wallpaper rendering: keep the artwork visible behind the translucent app UI. */
+.app-shell{background-position:center;background-size:cover;background-repeat:no-repeat}
+.app-shell::before{content:"";position:absolute;inset:0;z-index:0;pointer-events:none;background-position:center;background-size:cover;background-repeat:no-repeat}
+.app-shell>*{z-index:1}
+body[data-wallpaper="neon"] .app-shell::before{background-image:linear-gradient(180deg,rgba(5,8,22,.12),rgba(5,8,22,.3)),url("/assets/wallpapers/neon-city.svg")}
+body[data-wallpaper="forest"] .app-shell::before{background-image:linear-gradient(180deg,rgba(3,16,12,.14),rgba(3,16,12,.32)),url("/assets/wallpapers/mystic-forest.svg")}
+body[data-wallpaper="space"] .app-shell::before{background-image:linear-gradient(180deg,rgba(6,5,20,.12),rgba(6,5,20,.3)),url("/assets/wallpapers/deep-space.svg")}
+body[data-wallpaper="secret"] .app-shell::before{background-image:linear-gradient(180deg,rgba(8,9,16,.12),rgba(8,9,16,.3)),url("/assets/wallpapers/hidden-surprise.svg")}
