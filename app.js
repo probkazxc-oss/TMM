@@ -198,6 +198,8 @@ authForm.addEventListener("submit", async event => {
       if(data.session){
         presencePaused=true;
         if(currentUser)await releasePresence(currentUser,sb);
+        if(messageChannel&&sb)await sb.removeChannel(messageChannel);
+        messageChannel=null;activeConversation=null;activePeer=null;loadedMessages=new Map();
         sb=targetClient;activeSlot=pendingSlot;addingAccount=false;presencePaused=false;
         await enterApp(data.user);
         const cancelAdd=document.getElementById("cancel-add-account");if(cancelAdd)cancelAdd.hidden=true;
@@ -226,6 +228,8 @@ authForm.addEventListener("submit", async event => {
       if(error)throw error;
       presencePaused=true;
       if(currentUser)await releasePresence(currentUser,sb);
+      if(messageChannel&&sb)await sb.removeChannel(messageChannel);
+      messageChannel=null;activeConversation=null;activePeer=null;loadedMessages=new Map();
       sb=targetClient;activeSlot=pendingSlot;addingAccount=false;presencePaused=false;
       await enterApp(data.user||data.session.user);
       const cancelAdd=document.getElementById("cancel-add-account");if(cancelAdd)cancelAdd.hidden=true;
@@ -296,9 +300,12 @@ document.getElementById("update-password").addEventListener("click", async () =>
     formMessage.textContent = error.message || "Не удалось обновить пароль.";
     return;
   }
+  presencePaused=true;
+  if(currentUser)await releasePresence(currentUser,sb);
   await sb.auth.signOut();
   currentUser = null;
   currentProfile = null;
+  presencePaused=false;
   recoveryComplete.hidden = true;
   setAuthMode("login");
   showAuthScreen();
