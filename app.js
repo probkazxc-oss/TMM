@@ -563,7 +563,11 @@ async function saveChatNotifications(enabled) {
   else chatNotificationSettingsCache.set(currentUser.id+":"+activeConversation.id,enabled);
 }
 async function notifyIncomingMessage(message) {
-  if(!message || message.sender_id===currentUser?.id || !document.hidden) return;
+  if(!message || message.sender_id===currentUser?.id) return;
+  const viewingConversation=activeConversation?.id===message.conversation_id
+    && document.querySelector(".conversation-screen")?.classList.contains("active")
+    && !document.hidden;
+  if(viewingConversation)return;
   const enabled=await loadChatSettings(message.conversation_id);
   if(!enabled || !("Notification" in window) || Notification.permission!=="granted") return;
   const {data:peer}=await sb.from("profile_directory")
@@ -583,6 +587,7 @@ async function setupInboxRealtime() {
     },async payload=>{
       if(sb!==client||currentUser?.id!==user.id)return;
       const isOpen=activeConversation?.id===payload.new.conversation_id
+        && document.querySelector(".conversation-screen")?.classList.contains("active")
         && document.visibilityState==="visible";
       await markIncomingReceipts([payload.new],isOpen);
       if(!isOpen) await notifyIncomingMessage(payload.new);
@@ -777,11 +782,6 @@ async function openConversation(conversation,peer,skipQueueRetry=false) {
   messageChannel=sb.channel("tmm-chat-"+conversation.id)
     .on("postgres_changes",{event:"INSERT",schema:"public",table:"messages",filter:"conversation_id=eq."+conversation.id},async payload=>{
       const message=payload.new;
-      const incoming=message.sender_id!==currentUser?.id;
-      if(incoming){
-        await markIncomingReceipts([message],true);
-        notifyIncomingMessage(message);
-      }
       if(message.message_type==="image"){
         let attachment=null;
         for(let attempt=0;attempt<4&&!attachment;attempt++){
