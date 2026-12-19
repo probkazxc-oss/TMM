@@ -183,9 +183,22 @@ Deno.serve(async (request: Request) => {
       return Response.json({ ok: true, skipped: "message already read" }, { headers: corsHeaders });
     }
     const senderName = profiles?.[0]?.display_name || profiles?.[0]?.username || "Новое сообщение";
-    const body = unreadCount === 1
-      ? (message.message_type === "image" ? "Отправил фотографию" : "Новое сообщение")
-      : unreadCount + " новых сообщений";
+    const pluralMessages = (count: number) => {
+      const mod10 = count % 10;
+      const mod100 = count % 100;
+      if (mod10 === 1 && mod100 !== 11) return "новое сообщение";
+      if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return "новых сообщения";
+      return "новых сообщений";
+    };
+    const messageText = typeof message.body === "string"
+      ? message.body.replace(/[\\s\\u0000-\\u001f]+/g, " ").trim()
+      : "";
+    const preview = message.message_type === "image"
+      ? "Отправил фотографию"
+      : (messageText ? messageText.slice(0, 140) : "Новое сообщение");
+    const body = unreadCount > 1
+      ? unreadCount + " " + pluralMessages(unreadCount)
+      : preview;
     const accessToken = await getFcmAccessToken(serviceAccount);
     const endpoint = "https://fcm.googleapis.com/v1/projects/" +
       encodeURIComponent(serviceAccount.project_id) + "/messages:send";
