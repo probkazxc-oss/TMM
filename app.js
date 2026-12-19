@@ -165,6 +165,7 @@ async function enterApp(user) {
     profileCard.querySelector(".avatar").textContent=(cachedProfile.display_name||cachedProfile.username||"Т").slice(0,1).toUpperCase();
     profileCard.setAttribute("aria-label","Открыть список аккаунтов");
   }
+  renderPrivacySettings(cachedProfile||currentProfile);
   showScreen("chats");
   renderAccountManager();
   // Cached conversations are painted before any network request.
