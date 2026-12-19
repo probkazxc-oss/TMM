@@ -34,3 +34,15 @@ jobs:
         run: npm run build
       - name: Verify web output
         run: test -s www/index.html && test -s www/app.js && test -s www/styles.css
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+      - name: Prepare Android project
+        run: npm run android:prepare
+      - name: Build Android release APK
+        working-directory: android
+        run: ./gradlew assembleRelease
