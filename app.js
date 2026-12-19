@@ -731,6 +731,17 @@ selectionToolbar.querySelector("[data-selection-reply]").addEventListener("click
   clearMessageSelection();
   messageInput.focus();
 });
+let messageSwipeStart=null;
+function resetMessageGesture(){
+  clearTimeout(messageHoldTimer);
+  messageHoldTimer=null;
+  if(messageSwipeStart?.row){
+    messageSwipeStart.row.classList.remove("swiping");
+    messageSwipeStart.row.style.transform="";
+  }
+  messageSwipeStart=null;
+  holdTargetRow=null;
+}
 messageList.addEventListener("pointerdown",event=>{
   const row=event.target.closest(".message-row");
   if(!row)return;
@@ -742,17 +753,47 @@ messageList.addEventListener("pointerdown",event=>{
   if(event.pointerType==="mouse"&&event.button!==0)return;
   clearTimeout(messageHoldTimer);
   holdTargetRow=row;
+  messageSwipeStart={row,x:event.clientX,y:event.clientY,dx:0,swiping:false};
   suppressMessageClick=false;
   messageHoldTimer=window.setTimeout(()=>{
-    if(holdTargetRow===row&&row.isConnected){
+    if(holdTargetRow===row&&row.isConnected&&!messageSwipeStart?.swiping){
       if(!selectedMessages.has(row))toggleMessageSelection(row);
       suppressMessageClick=true;
     }
   },480);
 });
-["pointerup","pointercancel","pointerleave"].forEach(type=>messageList.addEventListener(type,()=>{
-  clearTimeout(messageHoldTimer);messageHoldTimer=null;holdTargetRow=null;
-}));
+messageList.addEventListener("pointermove",event=>{
+  const gesture=messageSwipeStart;
+  if(!gesture||!gesture.row?.isConnected)return;
+  const dx=event.clientX-gesture.x,dy=event.clientY-gesture.y;
+  if(!gesture.swiping&&Math.abs(dy)>Math.abs(dx)*1.15&&Math.abs(dy)>12){
+    resetMessageGesture();
+    return;
+  }
+  if(dx< -12&&Math.abs(dx)>Math.abs(dy)*1.15){
+    gesture.swiping=true;
+    gesture.dx=dx;
+    clearTimeout(messageHoldTimer);
+    gesture.row.classList.add("swiping");
+    gesture.row.style.transform="translateX("+Math.max(-68,dx)+"px)";
+  }
+});
+messageList.addEventListener("pointerup",()=>{
+  const gesture=messageSwipeStart;
+  if(gesture?.swiping&&gesture.dx<=-54&&gesture.row?.isConnected){
+    const message=gesture.row._tmmMessage;
+    resetMessageGesture();
+    if(message?.id&&!message.pending){
+      setReplyTarget(message);
+      messageInput.focus();
+      suppressMessageClick=true;
+      if(navigator.vibrate)navigator.vibrate(10);
+    }
+    return;
+  }
+  resetMessageGesture();
+});
+["pointercancel","pointerleave"].forEach(type=>messageList.addEventListener(type,resetMessageGesture));
 messageList.addEventListener("click",event=>{
   const row=event.target.closest(".message-row");
   if(!row)return;
