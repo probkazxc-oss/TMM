@@ -120,8 +120,23 @@
       <section class="screen" data-screen="profile">
         <div class="section-heading"><div><p class="eyebrow">ТВОЙ АККАУНТ</p><h1>Профиль и настройки</h1></div></div>
         <div class="profile-card">
-          <div class="avatar">Т</div><div><h2>Гость</h2><p class="muted">Аккаунт ещё не создан</p></div>
+          <div class="avatar" id="profile-card-avatar">Т</div>
+          <div class="profile-card-info"><h2>Гость</h2><p class="muted">Аккаунт ещё не создан</p><p class="profile-bio-preview" id="profile-bio-preview" hidden></p></div>
         </div>
+        <button class="secondary-button profile-edit-button" id="edit-profile-button" type="button">Редактировать профиль</button>
+        <section class="profile-editor" id="profile-editor" hidden>
+          <div class="profile-editor-avatar-row">
+            <div class="avatar profile-editor-avatar" id="profile-avatar-preview">Т</div>
+            <div class="profile-editor-avatar-info"><b>Фото профиля</b><small>Квадратная миниатюра, до 5 МБ. Фото автоматически сжимается.</small>
+              <div class="profile-editor-avatar-actions"><button class="secondary-button" id="choose-avatar-button" type="button">Выбрать фото</button><button class="secondary-button" id="remove-avatar-button" type="button" hidden>Убрать</button></div>
+              <input id="avatar-file-input" type="file" accept="image/jpeg,image/png,image/webp" hidden>
+            </div>
+          </div>
+          <label class="field profile-editor-field"><span>Имя</span><input id="profile-display-name" type="text" maxlength="32" placeholder="Как тебя будут видеть" autocomplete="name"></label>
+          <label class="field profile-editor-field"><span>О себе</span><textarea id="profile-bio" rows="3" maxlength="160" placeholder="Пара слов о себе"></textarea><small>До 160 символов.</small></label>
+          <div class="profile-editor-actions"><button class="primary-button" id="save-profile-button" type="button">Сохранить</button><button class="secondary-button" id="cancel-profile-edit" type="button">Свернуть</button></div>
+          <p class="profile-editor-status" id="profile-editor-status" role="status"></p>
+        </section>
 
         <div class="settings-section-title">ОФОРМЛЕНИЕ</div>
         <div class="settings-group">
@@ -141,6 +156,7 @@
         <div class="settings-group">
           <div class="settings-row"><span><b>Управление аккаунтами</b><small>Переключение между аккаунтами</small></span><span class="setting-value">Удерживай «Профиль»</span></div>
           <div class="settings-row"><span><b>Username</b><small id="settings-username">@—</small></span></div>
+          <div class="settings-row"><span><b>Дата регистрации</b><small id="settings-created-at">—</small></span></div>
         </div>
         <div class="settings-section-title">О ПРИЛОЖЕНИИ</div>
         <div class="settings-group">
