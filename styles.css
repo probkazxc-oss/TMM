@@ -209,16 +209,16 @@ body[data-wallpaper="neon"] .app-shell{background-image:linear-gradient(180deg,r
 body[data-wallpaper="forest"] .app-shell{background-image:linear-gradient(180deg,rgba(3,16,12,.48),rgba(3,16,12,.7)),url('/assets/wallpapers/mystic-forest.svg')}
 body[data-wallpaper="space"] .app-shell{background-image:linear-gradient(180deg,rgba(6,5,20,.4),rgba(6,5,20,.7)),url('/assets/wallpapers/deep-space.svg')}
 body[data-wallpaper="secret"] .app-shell{background-image:linear-gradient(180deg,rgba(8,9,16,.38),rgba(8,9,16,.68)),url('/assets/wallpapers/hidden-surprise.svg')}
-body[data-wallpaper] .topbar{background:rgba(8,10,20,.68);backdrop-filter:blur(14px)}
-body[data-wallpaper] .bottom-nav{background:rgba(9,11,22,.78);backdrop-filter:blur(16px)}
-body[data-wallpaper] .profile-card,body[data-wallpaper] .settings-group,body[data-wallpaper] .profile-editor,body[data-wallpaper] .chat-row,body[data-wallpaper] .person-row,body[data-wallpaper] .search-wrap,body[data-wallpaper] .message-composer textarea,body[data-wallpaper] .message-bubble,body[data-wallpaper] .recovery-panel{background:var(--panel);backdrop-filter:blur(12px)}
-body[data-wallpaper] .message-composer{background:transparent}
-body[data-wallpaper] .outgoing .message-bubble{background:var(--panel-2);border-color:var(--line)}
-body[data-wallpaper] .nav-item.selected{background:var(--panel-2);border-color:var(--line);color:var(--text)}
-body[data-wallpaper] .nav-item.selected .nav-icon,body[data-wallpaper] .eyebrow{color:var(--accent)}
-body[data-wallpaper] .brand-mark,body[data-wallpaper] .auth-logo{background:linear-gradient(145deg,var(--accent),var(--accent-strong))}
-body[data-wallpaper] .primary-button,body[data-wallpaper] .send-button{background:var(--accent-strong)}
-body[data-wallpaper] .setting-select{background:var(--panel-2);color:var(--text)}
+body[data-wallpaper]:not([data-wallpaper="none"]) .topbar{background:rgba(8,10,20,.68);backdrop-filter:blur(14px)}
+body[data-wallpaper]:not([data-wallpaper="none"]) .bottom-nav{background:rgba(9,11,22,.78);backdrop-filter:blur(16px)}
+body[data-wallpaper]:not([data-wallpaper="none"]) .profile-card,body[data-wallpaper]:not([data-wallpaper="none"]) .settings-group,body[data-wallpaper]:not([data-wallpaper="none"]) .profile-editor,body[data-wallpaper]:not([data-wallpaper="none"]) .chat-row,body[data-wallpaper]:not([data-wallpaper="none"]) .person-row,body[data-wallpaper]:not([data-wallpaper="none"]) .search-wrap,body[data-wallpaper]:not([data-wallpaper="none"]) .message-composer textarea,body[data-wallpaper]:not([data-wallpaper="none"]) .message-bubble,body[data-wallpaper]:not([data-wallpaper="none"]) .recovery-panel{background:var(--panel);backdrop-filter:blur(12px)}
+body[data-wallpaper]:not([data-wallpaper="none"]) .message-composer{background:transparent}
+body[data-wallpaper]:not([data-wallpaper="none"]) .outgoing .message-bubble{background:var(--panel-2);border-color:var(--line)}
+body[data-wallpaper]:not([data-wallpaper="none"]) .nav-item.selected{background:var(--panel-2);border-color:var(--line);color:var(--text)}
+body[data-wallpaper]:not([data-wallpaper="none"]) .nav-item.selected .nav-icon,body[data-wallpaper]:not([data-wallpaper="none"]) .eyebrow{color:var(--accent)}
+body[data-wallpaper]:not([data-wallpaper="none"]) .brand-mark,body[data-wallpaper]:not([data-wallpaper="none"]) .auth-logo{background:linear-gradient(145deg,var(--accent),var(--accent-strong))}
+body[data-wallpaper]:not([data-wallpaper="none"]) .primary-button,body[data-wallpaper]:not([data-wallpaper="none"]) .send-button{background:var(--accent-strong)}
+body[data-wallpaper]:not([data-wallpaper="none"]) .setting-select{background:var(--panel-2);color:var(--text)}
 body[data-wallpaper="neon"] .wallpaper-choice.selected{border-color:#31d9f2}
 body[data-wallpaper="forest"] .wallpaper-choice.selected{border-color:#8fd59b}
 body[data-wallpaper="space"] .wallpaper-choice.selected{border-color:#c49aff}
