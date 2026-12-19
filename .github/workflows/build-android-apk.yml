@@ -1,4 +1,5 @@
 name: Build TMM Android APK
+# Build includes latest account-switcher and navigation updates.
 
 on:
   workflow_dispatch:
