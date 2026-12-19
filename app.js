@@ -1156,26 +1156,18 @@ accountOverlay.querySelector(".account-close").addEventListener("click",()=>acco
 document.addEventListener("keydown",event=>{if(event.key==="Escape")accountOverlay.hidden=true});
 
 window.addEventListener("popstate",()=>{
-  let handled=false;
   if(!imageViewer.hidden){
     closeImageViewer();
-    handled=true;
   }else if(selectionBackEntry){
     selectionBackEntry=false;
     clearMessageSelection();
-    handled=true;
   }else if(!accountOverlay.hidden){
     accountOverlay.hidden=true;
-    handled=true;
   }else if(addingAccount&&document.getElementById("cancel-add-account")&&!document.getElementById("cancel-add-account").hidden){
     document.getElementById("cancel-add-account").click();
-    handled=true;
   }else if(activeScreen==="conversation"){
     leaveConversation();
-    handled=true;
   }else if(currentUser&&activeScreen!=="chats"){
     showScreen("chats");
-    handled=true;
   }
-  if(handled)pushBackEntry();
 });
