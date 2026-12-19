@@ -413,9 +413,13 @@ function toggleMessageSelection(row){
   if(selectedMessages.size===0&&!selectedMessages.has(row)){pushBackEntry();selectionBackEntry=true;}
   if(selectedMessages.has(row))selectedMessages.delete(row);else selectedMessages.add(row);
   renderMessageSelection();
-  if(selectedMessages.size===0&&selectionBackEntry)window.history.back();
+  if(selectedMessages.size===0&&selectionBackEntry)clearMessageSelection();
 }
 function clearMessageSelection(){
+  if(selectionBackEntry){
+    selectionBackEntry=false;
+    try{window.history.replaceState({tmmBack:true},"",window.location.href)}catch{}
+  }
   selectedMessages.clear();
   renderMessageSelection();
 }
@@ -426,11 +430,9 @@ selectionToolbar.querySelector("[data-selection-delete]").addEventListener("clic
   button.disabled=true;
   for(const row of rows)await deleteMessage(row._tmmMessage,row,null);
   button.disabled=false;
-  if(selectionBackEntry)window.history.back();else clearMessageSelection();
+  clearMessageSelection();
 });
-selectionToolbar.querySelector("[data-selection-cancel]").addEventListener("click",()=>{
-  if(selectionBackEntry)window.history.back();else clearMessageSelection();
-});
+selectionToolbar.querySelector("[data-selection-cancel]").addEventListener("click",clearMessageSelection);
 messageList.addEventListener("pointerdown",event=>{
   const row=event.target.closest(".message-row");
   if(!row)return;
