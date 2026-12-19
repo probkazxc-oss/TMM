@@ -141,10 +141,11 @@ async function savePrivacySetting(column,value){
     renderPrivacySettings();
     return;
   }
-  const {error}=await sb.from("profiles").update({[column]:value}).eq("id",currentUser.id);
-  if(error){
-    console.warn("TMM privacy setting update failed:",error.message);
-    window.alert("Не удалось сохранить настройку. Попробуй ещё раз.");
+  const client=sb,userId=currentUser.id;
+  const {data,error}=await client.from("profiles").update({[column]:value}).eq("id",userId).select("id").maybeSingle();
+  if(error||!data){
+    console.warn("TMM privacy setting update failed:",error?.message||"profile row was not updated");
+    window.alert("Не удалось сохранить настройку. Проверь подключение и попробуй ещё раз.");
     renderPrivacySettings();
     return;
   }
@@ -154,42 +155,54 @@ document.getElementById("privacy-online")?.addEventListener("change",event=>save
 document.getElementById("privacy-last-seen")?.addEventListener("change",event=>savePrivacySetting("show_last_seen",event.target.checked));
 async function enterApp(user) {
   currentUser=user;
+  currentProfile=null;
+  const meta=user.user_metadata||{};
   const records=readAccountRecords();
   const saved=records[activeSlot];
-  const cachedProfile=saved?.userId===user.id?{id:user.id,username:saved.username,display_name:saved.displayName||saved.username}:null;
-  if(cachedProfile){
-    currentProfile=cachedProfile;
-    const profileCard=document.querySelector(".profile-card");
-    profileCard.querySelector("h2").textContent=cachedProfile.display_name||cachedProfile.username;
-    profileCard.querySelector(".muted").textContent="@"+(cachedProfile.username||"");
-    profileCard.querySelector(".avatar").textContent=(cachedProfile.display_name||cachedProfile.username||"Т").slice(0,1).toUpperCase();
-    profileCard.setAttribute("aria-label","Открыть список аккаунтов");
-  }
-  renderPrivacySettings(cachedProfile||currentProfile);
+  const cachedProfile=saved?.userId===user.id
+    ?{id:user.id,username:saved.username,display_name:saved.displayName||saved.username}
+    :{id:user.id,username:meta.username||"",display_name:meta.display_name||meta.username||""};
+  if(cachedProfile.username)saveAccountRecord(activeSlot,user,cachedProfile);
+  currentProfile=cachedProfile;
+  const paintProfile=profile=>{
+    const card=document.querySelector(".profile-card");
+    if(!card||!profile)return;
+    card.querySelector("h2").textContent=profile.display_name||profile.username||"Аккаунт";
+    card.querySelector(".muted").textContent="@"+(profile.username||"—");
+    card.querySelector(".avatar").textContent=(profile.display_name||profile.username||"Т").slice(0,1).toUpperCase();
+    card.setAttribute("aria-label","Открыть список аккаунтов");
+  };
+  paintProfile(cachedProfile);
+  renderPrivacySettings(cachedProfile);
   showScreen("chats");
   renderAccountManager();
-  // Cached conversations are painted before any network request.
   await refreshChats({cacheOnly:true});
   if(navigator.onLine){
-    const {data,error}=await sb.from("profiles").select("id,username,display_name,avatar_path,created_at,show_last_seen,show_online_status").eq("id",user.id).single();
-    if(!error&&data){
-      currentProfile=data;
-      saveAccountRecord(activeSlot,user,data);
-      const profileCard=document.querySelector(".profile-card");
-      profileCard.querySelector("h2").textContent=data.display_name||data.username;
-      profileCard.querySelector(".muted").textContent="@"+data.username;
-      profileCard.querySelector(".avatar").textContent=(data.display_name||data.username||"Т").slice(0,1).toUpperCase();
-      profileCard.setAttribute("aria-label","Открыть список аккаунтов");
-      renderPrivacySettings(data);
-    }else if(cachedProfile){
-      renderPrivacySettings({username:cachedProfile.username});
-    }else if(!cachedProfile)formMessage.textContent="Аккаунт восстановлен, но профиль пока недоступен. Проверь подключение.";
+    let profileResult=await sb.from("profiles")
+      .select("id,username,display_name,avatar_path,created_at,show_last_seen,show_online_status")
+      .eq("id",user.id).maybeSingle();
+    if(profileResult.error||!profileResult.data){
+      console.warn("TMM profile load failed:",profileResult.error?.message||"profile row missing");
+      profileResult=await sb.from("profile_directory")
+        .select("id,username,display_name,avatar_path,status")
+        .eq("id",user.id).maybeSingle();
+    }
+    if(profileResult.data){
+      currentProfile={...cachedProfile,...profileResult.data};
+      saveAccountRecord(activeSlot,user,currentProfile);
+      paintProfile(currentProfile);
+      renderPrivacySettings(currentProfile);
+      renderAccountManager();
+    }else{
+      console.warn("TMM profile fallback failed:",profileResult.error?.message||"profile row missing");
+      formMessage.textContent="Профиль не удалось загрузить. Данные аккаунта сохранены, попробуй обновить экран позже.";
+    }
     await updatePresence();
     await refreshChats();
     await setupInboxRealtime();
     flushPendingMessages();
-  }else if(!cachedProfile){
-    formMessage.textContent="Нет подключения. Локальные данные будут доступны, если они уже сохранялись на этом устройстве.";
+  }else{
+    formMessage.textContent="Нет подключения. Показаны сохранённые данные аккаунта.";
   }
 }
 
@@ -215,18 +228,14 @@ async function updatePresence() {
 async function releasePresence(user=currentUser,client=sb) {
   if(!client||!user)return false;
   return enqueuePresenceTask(user.id,async()=>{
-    const {data,error}=await client.from("profiles")
+    const {error}=await client.from("profiles")
       .update({presence_status:"Не в сети",last_seen_at:new Date().toISOString()})
-      .eq("id",user.id)
-      .select("id,presence_status")
-      .maybeSingle();
+      .eq("id",user.id);
     if(error){
       console.warn("TMM presence release failed:",error.message);
       return false;
     }
-    const confirmed=data?.presence_status==="Не в сети";
-    if(!confirmed)console.warn("TMM presence release was not confirmed for:",user.id);
-    return confirmed;
+    return true;
   });
 }
 
@@ -845,10 +854,20 @@ async function refreshChats(options={}){
   if(error||client!==sb||currentUser?.id!==userId)return;
   if(!conversations?.length){await writeTmmCache("chatLists",userId,[]);renderChatRows([]);return;}
   const peerIds=[...new Set(conversations.map(c=>c.participant_a===userId?c.participant_b:c.participant_a))];
-  const [{data:peers},{data:messages}]=await Promise.all([
+  let [{data:peers,error:peersError},{data:messages}]=await Promise.all([
     client.from("profile_directory").select("id,username,display_name,avatar_path,status").in("id",peerIds),
     client.from("messages").select("id,conversation_id,sender_id,body,message_type,created_at").in("conversation_id",conversations.map(c=>c.id)).order("created_at",{ascending:false}).limit(100)
   ]);
+  if(peersError||!peers?.length){
+    console.warn("TMM profile directory lookup failed:",peersError?.message||"no peer profiles returned");
+    const fallback=await client.from("profiles").select("id,username,display_name,avatar_path,presence_status,last_seen_at,show_online_status,show_last_seen").in("id",peerIds);
+    if(!fallback.error)peers=(fallback.data||[]).map(p=>({
+      id:p.id,username:p.username,display_name:p.display_name,avatar_path:p.avatar_path,
+      status:p.show_online_status&&p.presence_status==="В сети"&&p.last_seen_at&&Date.now()-new Date(p.last_seen_at).getTime()<120000
+        ?"В сети":p.show_last_seen&&p.last_seen_at&&Date.now()-new Date(p.last_seen_at).getTime()<86400000?"Был недавно":"Не в сети"
+    }));
+    else console.warn("TMM direct profile lookup failed:",fallback.error.message);
+  }
   if(client!==sb||currentUser?.id!==userId)return;
   const peerMap=new Map((peers||[]).map(p=>[p.id,p]));
   const lastMap=new Map();(messages||[]).forEach(m=>{if(!lastMap.has(m.conversation_id))lastMap.set(m.conversation_id,m);});
