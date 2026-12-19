@@ -370,11 +370,11 @@ messageList.addEventListener("pointerdown",event=>{
     suppressMessageClick=true;
     return;
   }
+  if(selectedMessages.size)return;
   if(event.pointerType==="mouse"&&event.button!==0)return;
   clearTimeout(messageHoldTimer);
   holdTargetRow=row;
   suppressMessageClick=false;
-  event.preventDefault();
   messageHoldTimer=window.setTimeout(()=>{
     if(holdTargetRow===row&&row.isConnected){
       if(!selectedMessages.has(row))toggleMessageSelection(row);
