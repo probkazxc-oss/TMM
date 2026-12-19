@@ -12,6 +12,12 @@ function accountInitial(record){return(record.displayName||record.username||"Т"
 const screens = [...document.querySelectorAll("[data-screen]")];
 const navItems = [...document.querySelectorAll(".nav-item")];
 const authScreen = document.getElementById("auth-screen");
+const startupScreen=document.createElement("div");
+startupScreen.id="tmm-startup-screen";
+startupScreen.textContent="Загружаем ТММ…";
+startupScreen.style.cssText="position:fixed;inset:0;z-index:2000;display:flex;align-items:center;justify-content:center;background:#111014;color:#f7f4fb;font:600 18px system-ui";
+document.body.append(startupScreen);
+authScreen.classList.remove("active");
 const bottomNav = document.querySelector(".bottom-nav");
 let activeScreen = "chats";
 let lastSectionBeforeConversation = "chats";
@@ -19,7 +25,9 @@ function pushBackEntry() {
   try { window.history.pushState({ tmmBack: true }, "", window.location.href); } catch {}
 }
 
+function hideStartupScreen(){startupScreen.remove();}
 function showScreen(name) {
+  hideStartupScreen();
   if (name === "conversation" && activeScreen !== "conversation") {
     lastSectionBeforeConversation = activeScreen;
   }
@@ -33,6 +41,7 @@ function showScreen(name) {
 }
 
 function showAuthScreen() {
+  hideStartupScreen();
   activeScreen = "auth";
   screens.forEach(screen => screen.classList.remove("active"));
   authScreen.classList.add("active");
@@ -109,31 +118,40 @@ function setBusy(busy) {
 }
 
 async function enterApp(user) {
-  currentUser = user;
-  const { data, error } = await sb
-    .from("profiles")
-    .select("id, username, display_name, avatar_path, created_at")
-    .eq("id", user.id)
-    .single();
-
-  if (error || !data) {
-    formMessage.textContent = "Аккаунт найден, но профиль пока не загрузился. Обнови страницу чуть позже.";
-    showScreen("chats");
-    return;
+  currentUser=user;
+  const records=readAccountRecords();
+  const saved=records[activeSlot];
+  const cachedProfile=saved?.userId===user.id?{id:user.id,username:saved.username,display_name:saved.displayName||saved.username}:null;
+  if(cachedProfile){
+    currentProfile=cachedProfile;
+    const profileCard=document.querySelector(".profile-card");
+    profileCard.querySelector("h2").textContent=cachedProfile.display_name||cachedProfile.username;
+    profileCard.querySelector(".muted").textContent="@"+(cachedProfile.username||"");
+    profileCard.querySelector(".avatar").textContent=(cachedProfile.display_name||cachedProfile.username||"Т").slice(0,1).toUpperCase();
+    profileCard.setAttribute("aria-label","Открыть список аккаунтов");
   }
-
-  currentProfile=data;
-  saveAccountRecord(activeSlot,user,data);
-  const profileCard=document.querySelector(".profile-card");
-  profileCard.querySelector("h2").textContent = data.display_name;
-  profileCard.querySelector(".muted").textContent = "@" + data.username;
-  profileCard.querySelector(".avatar").textContent=(data.display_name||data.username||"Т").slice(0,1).toUpperCase();
-  profileCard.setAttribute("aria-label","Открыть список аккаунтов");
-  showScreen("chats");renderAccountManager();
-  await updatePresence();
-  await refreshChats();
-  await setupInboxRealtime();
-  flushPendingMessages();
+  showScreen("chats");
+  renderAccountManager();
+  // Cached conversations are painted before any network request.
+  await refreshChats({cacheOnly:true});
+  if(navigator.onLine){
+    const {data,error}=await sb.from("profiles").select("id,username,display_name,avatar_path,created_at").eq("id",user.id).single();
+    if(!error&&data){
+      currentProfile=data;
+      saveAccountRecord(activeSlot,user,data);
+      const profileCard=document.querySelector(".profile-card");
+      profileCard.querySelector("h2").textContent=data.display_name||data.username;
+      profileCard.querySelector(".muted").textContent="@"+data.username;
+      profileCard.querySelector(".avatar").textContent=(data.display_name||data.username||"Т").slice(0,1).toUpperCase();
+      profileCard.setAttribute("aria-label","Открыть список аккаунтов");
+    }else if(!cachedProfile)formMessage.textContent="Аккаунт восстановлен, но профиль пока недоступен. Проверь подключение.";
+    await updatePresence();
+    await refreshChats();
+    await setupInboxRealtime();
+    flushPendingMessages();
+  }else if(!cachedProfile){
+    formMessage.textContent="Нет подключения. Локальные данные будут доступны, если они уже сохранялись на этом устройстве.";
+  }
 }
 
 let presencePaused=false;
@@ -486,6 +504,29 @@ function saveQueuedMessages(items) {
   if (!currentUser) return;
   try { localStorage.setItem("tmm-pending-" + currentUser.id, JSON.stringify(items)); } catch {}
 }
+
+const TMM_CACHE_DB="tmm-local-cache-v1";
+let tmmCacheDbPromise=null;
+function openTmmCache(){
+  if(!("indexedDB" in window))return Promise.resolve(null);
+  if(!tmmCacheDbPromise)tmmCacheDbPromise=new Promise(resolve=>{
+    const request=indexedDB.open(TMM_CACHE_DB,1);
+    request.onupgradeneeded=()=>{const db=request.result;if(!db.objectStoreNames.contains("chatLists"))db.createObjectStore("chatLists",{keyPath:"key"});if(!db.objectStoreNames.contains("messages"))db.createObjectStore("messages",{keyPath:"key"});};
+    request.onsuccess=()=>resolve(request.result);
+    request.onerror=()=>resolve(null);
+    request.onblocked=()=>resolve(null);
+  });
+  return tmmCacheDbPromise;
+}
+async function readTmmCache(store,key){
+  try{const db=await openTmmCache();if(!db)return null;return await new Promise(resolve=>{const tx=db.transaction(store,"readonly");const req=tx.objectStore(store).get(key);req.onsuccess=()=>resolve(req.result?.value??null);req.onerror=()=>resolve(null);});}catch{return null;}
+}
+async function writeTmmCache(store,key,value){
+  try{const db=await openTmmCache();if(!db)return;await new Promise(resolve=>{const tx=db.transaction(store,"readwrite");tx.objectStore(store).put({key,value,updatedAt:Date.now()});tx.oncomplete=tx.onerror=tx.onabort=()=>resolve();});}catch{}
+}
+function chatListCacheKey(){return currentUser?.id||"";}
+function messageCacheKey(conversationId){return currentUser?.id+":"+conversationId;}
+
 function receiptLabel(receipt) {
   if (!receipt) return "✓";
   if (receipt.read_at) return "✓✓ Прочитано";
@@ -716,49 +757,50 @@ async function startConversation(peerId) {
   await openConversation(conversation,peer);
   await refreshChats();
 }
-async function refreshChats() {
-  if (!sb || !currentUser) return;
-  const { data: conversations, error } = await sb.from("conversations")
-    .select("id,participant_a,participant_b,created_at,last_message_at")
-    .or(`participant_a.eq.${currentUser.id},participant_b.eq.${currentUser.id}`)
-    .order("last_message_at",{ascending:false,nullsFirst:false})
-    .limit(50);
-  if (error) return;
-  if (!conversations?.length) {
-    chatList.innerHTML = '<div class="empty-state"><div class="empty-icon">✉</div><h2>Пока тихо</h2><p>Когда появятся диалоги, они будут здесь.</p><button class="primary-button" data-go="contacts">Найти человека</button></div>';
+function renderChatRows(items){
+  if(!items?.length){
+    chatList.innerHTML='<div class="empty-state"><div class="empty-icon">✉</div><h2>Пока тихо</h2><p>Когда появятся диалоги, они будут здесь.</p><button class="primary-button" data-go="contacts">Найти человека</button></div>';
     chatList.querySelector("[data-go=contacts]")?.addEventListener("click",()=>showScreen("contacts"));
     return;
   }
-  const peerIds = [...new Set(conversations.map(c => c.participant_a === currentUser.id ? c.participant_b : c.participant_a))];
-  const [{data:peers},{data:messages}] = await Promise.all([
-    sb.from("profile_directory").select("id,username,display_name,avatar_path,status").in("id",peerIds),
-    sb.from("messages").select("id,conversation_id,sender_id,body,message_type,created_at").in("conversation_id",conversations.map(c=>c.id)).order("created_at",{ascending:false}).limit(100)
-  ]);
-  const peerMap = new Map((peers||[]).map(p=>[p.id,p]));
-  const lastMap = new Map();
-  (messages||[]).forEach(m=>{if(!lastMap.has(m.conversation_id))lastMap.set(m.conversation_id,m);});
-  const sorted = [...conversations].sort((x,y)=>{
-    const xt=lastMap.get(x.id)?.created_at || x.created_at;
-    const yt=lastMap.get(y.id)?.created_at || y.created_at;
-    return new Date(yt)-new Date(xt);
-  });
-  chatList.innerHTML = sorted.map(c=>{
-    const peerId=c.participant_a===currentUser.id?c.participant_b:c.participant_a;
-    const peer=peerMap.get(peerId)||{username:"пользователь",display_name:"Пользователь",status:"Не в сети"};
-    const last=lastMap.get(c.id);
-    return `<button class="chat-row" type="button" data-open-chat="${c.id}" data-peer-id="${peerId}">
+  chatList.innerHTML=items.map(item=>{
+    const c=item.conversation,peer=item.peer||{id:c.participant_a===currentUser.id?c.participant_b:c.participant_a,username:"пользователь",display_name:"Пользователь",status:"Не в сети"},last=item.last;
+    return `<button class="chat-row" type="button" data-open-chat="${c.id}" data-peer-id="${peer.id}">
       <span class="avatar person-avatar">${escapeHTML(initials(peer))}</span>
-      <span class="chat-row-main"><b>${escapeHTML(peer.display_name||peer.username)}</b><small>${escapeHTML(last?.message_type==="image" ? "📷 Фотография" : (last?.body || "Начните общение"))}</small></span>
+      <span class="chat-row-main"><b>${escapeHTML(peer.display_name||peer.username)}</b><small>${escapeHTML(last?.message_type==="image"?"📷 Фотография":(last?.body||"Начните общение"))}</small></span>
       <span class="chat-row-meta"><small>${escapeHTML(peer.status||"Не в сети")}</small><time>${escapeHTML(timeLabel(last?.created_at))}</time></span>
     </button>`;
   }).join("");
   chatList.querySelectorAll("[data-open-chat]").forEach(button=>{
     button.addEventListener("click",async()=>{
-      const c=conversations.find(item=>item.id===button.dataset.openChat);
-      const peer=peerMap.get(button.dataset.peerId);
-      if(c&&peer) await openConversation(c,peer);
+      const item=items.find(x=>x.conversation.id===button.dataset.openChat);
+      if(item)await openConversation(item.conversation,item.peer||{id:button.dataset.peerId,username:"пользователь",display_name:"Пользователь",status:"Не в сети"});
     });
   });
+}
+async function refreshChats(options={}){
+  if(!currentUser)return;
+  const userId=currentUser.id;
+  const cached=await readTmmCache("chatLists",userId);
+  if(cached?.length)renderChatRows(cached);
+  if(options.cacheOnly||!sb||!navigator.onLine)return;
+  const client=sb;
+  const {data:conversations,error}=await client.from("conversations").select("id,participant_a,participant_b,created_at,last_message_at")
+    .or(`participant_a.eq.${userId},participant_b.eq.${userId}`).order("last_message_at",{ascending:false,nullsFirst:false}).limit(50);
+  if(error||client!==sb||currentUser?.id!==userId)return;
+  if(!conversations?.length){await writeTmmCache("chatLists",userId,[]);renderChatRows([]);return;}
+  const peerIds=[...new Set(conversations.map(c=>c.participant_a===userId?c.participant_b:c.participant_a))];
+  const [{data:peers},{data:messages}]=await Promise.all([
+    client.from("profile_directory").select("id,username,display_name,avatar_path,status").in("id",peerIds),
+    client.from("messages").select("id,conversation_id,sender_id,body,message_type,created_at").in("conversation_id",conversations.map(c=>c.id)).order("created_at",{ascending:false}).limit(100)
+  ]);
+  if(client!==sb||currentUser?.id!==userId)return;
+  const peerMap=new Map((peers||[]).map(p=>[p.id,p]));
+  const lastMap=new Map();(messages||[]).forEach(m=>{if(!lastMap.has(m.conversation_id))lastMap.set(m.conversation_id,m);});
+  const items=conversations.map(c=>{const peerId=c.participant_a===userId?c.participant_b:c.participant_a;return{conversation:c,peer:peerMap.get(peerId)||{id:peerId,username:"пользователь",display_name:"Пользователь",status:"Не в сети"},last:lastMap.get(c.id)||null};})
+    .sort((a,b)=>new Date(b.last?.created_at||b.conversation.created_at)-new Date(a.last?.created_at||a.conversation.created_at));
+  await writeTmmCache("chatLists",userId,items);
+  renderChatRows(items);
 }
 async function deleteMessage(message,row,button){
   if(!currentUser||!message||!row)return false;
@@ -802,35 +844,43 @@ async function openConversation(conversation,peer,skipQueueRetry=false) {
   showScreen("conversation");
   const settingsPanel=document.getElementById("chat-settings-panel");
   const notificationsToggle=document.getElementById("chat-notifications-enabled");
-  if(settingsPanel) settingsPanel.hidden=true;
-  if(notificationsToggle) notificationsToggle.checked=await loadChatSettings(conversation.id);
-  const {data,error}=await sb.from("messages")
-    .select("id,client_message_id,conversation_id,sender_id,body,message_type,created_at")
+  if(settingsPanel)settingsPanel.hidden=true;
+  if(notificationsToggle)notificationsToggle.checked=chatNotificationSettingsCache.get(currentUser.id+":"+conversation.id)??true;
+  const userId=currentUser.id,client=sb;
+  const cachedMessages=await readTmmCache("messages",messageCacheKey(conversation.id));
+  if(cachedMessages?.length&&activeConversation?.id===conversation.id){
+    cachedMessages.forEach(message=>addMessageToView(message));
+    messageList.dataset.cacheShown="1";
+  }
+  const settingsPromise=loadChatSettings(conversation.id).then(enabled=>{if(activeConversation?.id===conversation.id&&notificationsToggle)notificationsToggle.checked=enabled;});
+  if(!client||!navigator.onLine){
+    queuedMessages().filter(m=>m.conversation_id===conversation.id).forEach(m=>addMessageToView({...m,pending:true}));
+    await settingsPromise.catch(()=>{});
+    messageInput.blur();
+    return;
+  }
+  const {data,error}=await client.from("messages").select("id,client_message_id,conversation_id,sender_id,body,message_type,created_at")
     .eq("conversation_id",conversation.id).order("created_at",{ascending:true}).limit(50);
-  if(error){messageList.innerHTML='<p class="inline-error">Не удалось загрузить сообщения.</p>';return;}
+  if(error||client!==sb||currentUser?.id!==userId){
+    if(!cachedMessages?.length)messageList.innerHTML='<p class="inline-error">Не удалось загрузить сообщения. Ранее сохранённая история, если она есть, остаётся доступной.</p>';
+    await settingsPromise.catch(()=>{});messageInput.blur();return;
+  }
   const messages=data||[];
   const ids=messages.filter(m=>m.message_type==="image").map(m=>m.id);
-  let attachmentMap=new Map();
-  let receiptMap=new Map();
-  if(ids.length){
-    const {data:attachments}=await sb.from("message_attachments")
-      .select("message_id,storage_path,file_name,mime_type,byte_size")
-      .in("message_id",ids);
-    attachmentMap=new Map((attachments||[]).map(item=>[item.message_id,item]));
-  }
-  const ownIds=messages.filter(m=>m.sender_id===currentUser.id).map(m=>m.id);
-  if(ownIds.length){
-    const {data:receipts}=await sb.from("message_receipts")
-      .select("message_id,delivered_at,read_at")
-      .in("message_id",ownIds).eq("user_id",peer.id);
-    receiptMap=new Map((receipts||[]).map(item=>[item.message_id,item]));
-  }
-  messages.forEach(message=>addMessageToView({
-    ...message,
-    attachment:attachmentMap.get(message.id),
-    receipt:receiptMap.get(message.id)
-  }));
-  await markIncomingReceipts(messages,true);
+  const ownIds=messages.filter(m=>m.sender_id===userId).map(m=>m.id);
+  const [attachmentsResult,receiptsResult]=await Promise.all([
+    ids.length?client.from("message_attachments").select("message_id,storage_path,file_name,mime_type,byte_size").in("message_id",ids):Promise.resolve({data:[]}),
+    ownIds.length?client.from("message_receipts").select("message_id,delivered_at,read_at").in("message_id",ownIds).eq("user_id",peer.id):Promise.resolve({data:[]})
+  ]);
+  if(client!==sb||currentUser?.id!==userId||activeConversation?.id!==conversation.id)return;
+  const attachmentMap=new Map((attachmentsResult.data||[]).map(item=>[item.message_id,item]));
+  const receiptMap=new Map((receiptsResult.data||[]).map(item=>[item.message_id,item]));
+  const completeMessages=messages.map(message=>({...message,attachment:attachmentMap.get(message.id)||cachedMessages?.find(x=>x.id===message.id)?.attachment||null,receipt:receiptMap.get(message.id)||null}));
+  await writeTmmCache("messages",messageCacheKey(conversation.id),completeMessages);
+  loadedMessages=new Map();
+  messageList.innerHTML="";
+  completeMessages.forEach(message=>addMessageToView(message));
+  await Promise.all([markIncomingReceipts(messages,true),settingsPromise]);
   queuedMessages().filter(m=>m.conversation_id===conversation.id).forEach(m=>addMessageToView({...m,pending:true}));
   if(messageChannel) await sb.removeChannel(messageChannel);
   messageChannel=sb.channel("tmm-chat-"+conversation.id)
