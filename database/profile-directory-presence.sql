@@ -17,5 +17,6 @@ select
       then 'Был недавно'
     else 'Не в сети'
   end as status,
-  last_seen_at
+  last_seen_at,
+  bio
 from public.profiles;
