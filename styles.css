@@ -188,3 +188,38 @@ body[data-theme="light"] .profile-card{background:var(--panel)}
 .profile-editor-status{font-size:11px;line-height:1.4;color:#a995d2;min-height:16px;margin:11px 0 0}
 .profile-editor-status.error{color:#f09a9a}
 .profile-editor button:disabled{opacity:.55;cursor:wait}
+
+/* Wallpaper themes */
+.wallpaper-note{margin:-2px 3px 12px}
+.wallpaper-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:0 0 8px}
+.wallpaper-choice{min-width:0;display:flex;flex-direction:column;gap:8px;padding:8px;border:1px solid var(--line);border-radius:14px;background:var(--panel);color:var(--text);font-size:11px;font-weight:600;text-align:left;cursor:pointer;transition:border-color .15s ease,background .15s ease}
+.wallpaper-choice.selected{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent);background:var(--panel-2)}
+.wallpaper-choice:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.wallpaper-thumb{display:block;width:100%;height:88px;border-radius:9px;background-position:center;background-size:cover;background-color:#171421}
+.wallpaper-thumb-none{background:linear-gradient(135deg,#111018,#292331 55%,#111018)}
+.wallpaper-thumb-neon{background-image:url('/assets/wallpapers/neon-city.svg')}
+.wallpaper-thumb-forest{background-image:url('/assets/wallpapers/mystic-forest.svg')}
+.wallpaper-thumb-space{background-image:url('/assets/wallpapers/deep-space.svg')}
+.wallpaper-thumb-secret{background:radial-gradient(circle at 70% 35%,#65513e 0,#292039 38%,#101321 78%)}
+body[data-wallpaper="neon"]{--bg:#090d20;--panel:rgba(10,16,39,.88);--panel-2:rgba(20,24,55,.9);--line:rgba(77,119,177,.48);--text:#f0f4ff;--muted:#a3b2ce;--accent:#31d9f2;--accent-strong:#b63bd5}
+body[data-wallpaper="forest"]{--bg:#071812;--panel:rgba(8,29,22,.88);--panel-2:rgba(15,49,35,.9);--line:rgba(89,145,111,.45);--text:#eff9ef;--muted:#a4c0aa;--accent:#8fd59b;--accent-strong:#347d58}
+body[data-wallpaper="space"]{--bg:#09091d;--panel:rgba(15,12,39,.9);--panel-2:rgba(29,22,63,.91);--line:rgba(132,105,204,.48);--text:#f4f0ff;--muted:#b0a6cc;--accent:#c49aff;--accent-strong:#8054d6}
+body[data-wallpaper="secret"]{--bg:#10111a;--panel:rgba(18,20,31,.9);--panel-2:rgba(34,34,47,.91);--line:rgba(169,139,107,.42);--text:#f6f0e7;--muted:#b9ad9d;--accent:#d2ae7c;--accent-strong:#916c49}
+body[data-wallpaper="neon"] .app-shell{background-image:linear-gradient(180deg,rgba(5,8,22,.42),rgba(5,8,22,.68)),url('/assets/wallpapers/neon-city.svg')}
+body[data-wallpaper="forest"] .app-shell{background-image:linear-gradient(180deg,rgba(3,16,12,.48),rgba(3,16,12,.7)),url('/assets/wallpapers/mystic-forest.svg')}
+body[data-wallpaper="space"] .app-shell{background-image:linear-gradient(180deg,rgba(6,5,20,.4),rgba(6,5,20,.7)),url('/assets/wallpapers/deep-space.svg')}
+body[data-wallpaper="secret"] .app-shell{background-image:linear-gradient(180deg,rgba(8,9,16,.38),rgba(8,9,16,.68)),url('/assets/wallpapers/hidden-surprise.svg')}
+body[data-wallpaper] .topbar{background:rgba(8,10,20,.68);backdrop-filter:blur(14px)}
+body[data-wallpaper] .bottom-nav{background:rgba(9,11,22,.78);backdrop-filter:blur(16px)}
+body[data-wallpaper] .profile-card,body[data-wallpaper] .settings-group,body[data-wallpaper] .profile-editor,body[data-wallpaper] .chat-row,body[data-wallpaper] .person-row,body[data-wallpaper] .search-wrap,body[data-wallpaper] .message-composer textarea,body[data-wallpaper] .message-bubble,body[data-wallpaper] .recovery-panel{background:var(--panel);backdrop-filter:blur(12px)}
+body[data-wallpaper] .message-composer{background:transparent}
+body[data-wallpaper] .outgoing .message-bubble{background:var(--panel-2);border-color:var(--line)}
+body[data-wallpaper] .nav-item.selected{background:var(--panel-2);border-color:var(--line);color:var(--text)}
+body[data-wallpaper] .nav-item.selected .nav-icon,body[data-wallpaper] .eyebrow{color:var(--accent)}
+body[data-wallpaper] .brand-mark,body[data-wallpaper] .auth-logo{background:linear-gradient(145deg,var(--accent),var(--accent-strong))}
+body[data-wallpaper] .primary-button,body[data-wallpaper] .send-button{background:var(--accent-strong)}
+body[data-wallpaper] .setting-select{background:var(--panel-2);color:var(--text)}
+body[data-wallpaper="neon"] .wallpaper-choice.selected{border-color:#31d9f2}
+body[data-wallpaper="forest"] .wallpaper-choice.selected{border-color:#8fd59b}
+body[data-wallpaper="space"] .wallpaper-choice.selected{border-color:#c49aff}
+body[data-wallpaper="secret"] .wallpaper-choice.selected{border-color:#d2ae7c}
