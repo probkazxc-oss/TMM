@@ -611,7 +611,6 @@ function addMessageToView(message) {
   row.append(bubble);
   messageList.append(row);
   messageList.scrollTop = messageList.scrollHeight;
-  cacheConversationMessage(message);
 }
 async function markIncomingReceipts(messages, markRead = false) {
   if (!sb || !currentUser || !messages?.length) return;
@@ -912,8 +911,13 @@ async function openConversation(conversation,peer,skipQueueRetry=false) {
             .eq("message_id",message.id).maybeSingle();
           attachment=result.data||null;
         }
-        addMessageToView({...message,attachment});
-      }else addMessageToView(message);
+        const completeMessage={...message,attachment};
+        addMessageToView(completeMessage);
+        cacheConversationMessage(completeMessage);
+      }else{
+        addMessageToView(message);
+        cacheConversationMessage(message);
+      }
       refreshChats();
     })
     .on("postgres_changes",{event:"INSERT",schema:"public",table:"message_receipts",filter:"conversation_id=eq."+conversation.id},payload=>{
