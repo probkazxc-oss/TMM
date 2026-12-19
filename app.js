@@ -582,7 +582,8 @@ accountStyle.textContent=[
 ".account-check{color:#b99aff;font-size:20px}",
 ".account-add{width:100%;padding:14px;border:1px dashed #8064b7;border-radius:15px;background:transparent;color:#c8b1ff;font-weight:700;margin-top:10px}",
 ".account-hint{font-size:12px;color:#a9a2b0;text-align:center;margin:12px 0 0}",
-"#cancel-add-account{display:block;width:100%;margin:12px 0 0;padding:12px;border:1px solid #514b59;border-radius:13px;background:#25212b;color:#eee}"
+"#cancel-add-account{display:block;width:100%;margin:12px 0 0;padding:12px;border:1px solid #514b59;border-radius:13px;background:#25212b;color:#eee}",
+"#cancel-add-account[hidden],[data-auth-mode][hidden]{display:none!important}"
 ].join("");
 document.head.append(accountStyle);
 const accountOverlay=document.createElement("div");accountOverlay.className="account-overlay";accountOverlay.hidden=true;
