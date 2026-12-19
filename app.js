@@ -576,10 +576,11 @@ async function notifyIncomingMessage(message) {
   const body=message.message_type==="image" ? "Отправил фотографию" : "Новое сообщение";
   const options={body,tag:"tmm-"+message.conversation_id,data:{url:"/"}};
   try{
-    if("serviceWorker" in navigator){
-      const registration=await navigator.serviceWorker.ready;
-      await registration.showNotification(title,options);
-    }else new Notification(title,options);
+    const registration="serviceWorker" in navigator
+      ? await navigator.serviceWorker.getRegistration().catch(()=>null)
+      : null;
+    if(registration?.showNotification) await registration.showNotification(title,options);
+    else new Notification(title,options);
   }catch{
     try{new Notification(title,options)}catch{}
   }
