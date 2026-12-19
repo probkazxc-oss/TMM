@@ -231,3 +231,76 @@ body[data-wallpaper="secret"] .wallpaper-choice.selected{border-color:#d2ae7c}
 .unread-badge,.nav-unread-badge{display:inline-flex;align-items:center;justify-content:center;min-width:19px;height:19px;padding:0 6px;border-radius:999px;background:var(--accent-strong);color:#fff;font-size:10px;font-weight:700;line-height:1;font-variant-numeric:tabular-nums}
 .nav-unread-badge{position:absolute;top:2px;left:calc(50% + 12px);min-width:17px;height:17px;padding:0 5px;font-size:9px}
 .nav-item{position:relative}
+
+
+/* Keep every interactive control and secondary label in the active wallpaper palette. */
+body[data-wallpaper]:not([data-wallpaper="none"]) .icon-button,
+body[data-wallpaper]:not([data-wallpaper="none"]) .attach-photo-button,
+body[data-wallpaper]:not([data-wallpaper="none"]) .chat-settings-button,
+body[data-wallpaper]:not([data-wallpaper="none"]) .back-button,
+body[data-wallpaper]:not([data-wallpaper="none"]) .person-action,
+body[data-wallpaper]:not([data-wallpaper="none"]) .message-selection-toolbar button,
+body[data-wallpaper]:not([data-wallpaper="none"]) .enable-notifications-button {
+  background:var(--panel-2);
+  border-color:var(--line);
+  color:var(--accent);
+}
+body[data-wallpaper]:not([data-wallpaper="none"]) .auth-tab.selected,
+body[data-wallpaper]:not([data-wallpaper="none"]) .chat-row:active,
+body[data-wallpaper]:not([data-wallpaper="none"]) .chat-row:focus,
+body[data-wallpaper]:not([data-wallpaper="none"]) .chat-row:focus-visible {
+  background:var(--panel-2);
+  border-color:var(--accent);
+  color:var(--text);
+}
+body[data-wallpaper]:not([data-wallpaper="none"]) .field input:focus,
+body[data-wallpaper]:not([data-wallpaper="none"]) .input-prefix:focus-within,
+body[data-wallpaper]:not([data-wallpaper="none"]) .profile-editor-field input:focus,
+body[data-wallpaper]:not([data-wallpaper="none"]) .profile-editor-field textarea:focus,
+body[data-wallpaper]:not([data-wallpaper="none"]) .message-composer textarea:focus,
+body[data-wallpaper]:not([data-wallpaper="none"]) .search-wrap:focus-within {
+  border-color:var(--accent);
+  box-shadow:0 0 0 2px var(--line);
+  outline:none;
+}
+body[data-wallpaper]:not([data-wallpaper="none"]) .field input,
+body[data-wallpaper]:not([data-wallpaper="none"]) .profile-editor-field input,
+body[data-wallpaper]:not([data-wallpaper="none"]) .profile-editor-field textarea,
+body[data-wallpaper]:not([data-wallpaper="none"]) .message-composer textarea {
+  background:var(--panel-2);
+  color:var(--text);
+  caret-color:var(--accent);
+}
+body[data-wallpaper]:not([data-wallpaper="none"]) .input-prefix,
+body[data-wallpaper]:not([data-wallpaper="none"]) .empty-icon,
+body[data-wallpaper]:not([data-wallpaper="none"]) .setting-select {
+  background:var(--panel-2);
+  border-color:var(--line);
+  color:var(--accent);
+}
+body[data-wallpaper]:not([data-wallpaper="none"]) .search-wrap span,
+body[data-wallpaper]:not([data-wallpaper="none"]) .setting-value,
+body[data-wallpaper]:not([data-wallpaper="none"]) .profile-editor-status,
+body[data-wallpaper]:not([data-wallpaper="none"]) .preview-link {
+  color:var(--accent);
+}
+body[data-wallpaper]:not([data-wallpaper="none"]) .notice {
+  background:var(--panel);
+  border-color:var(--line);
+}
+body[data-wallpaper]:not([data-wallpaper="none"]) .message-row.selected .message-bubble {
+  outline-color:var(--accent);
+  background:var(--panel-2);
+}
+body[data-wallpaper]:not([data-wallpaper="none"]) .nav-item {
+  color:var(--muted);
+}
+body[data-wallpaper]:not([data-wallpaper="none"]) :is(button,input,textarea,select):focus-visible {
+  outline:2px solid var(--accent);
+  outline-offset:2px;
+}
+body[data-wallpaper]:not([data-wallpaper="none"]) input,
+body[data-wallpaper]:not([data-wallpaper="none"]) textarea,
+body[data-wallpaper]:not([data-wallpaper="none"]) select {
+  accent-color:var(--accent);
+}
