@@ -797,6 +797,18 @@ document.getElementById("chat-notifications-enabled")?.addEventListener("change"
   }
   await saveChatNotifications(event.target.checked);
 });
+document.getElementById("enable-notifications")?.addEventListener("click",async()=>{
+  if(!("Notification" in window)){
+    window.alert("Системные уведомления недоступны в этом режиме приложения. Для Android push нужно подключить Firebase Cloud Messaging.");
+    return;
+  }
+  try{
+    const permission=await Notification.requestPermission();
+    window.alert(permission==="granted"?"Системные уведомления разрешены.":"Разрешение на уведомления не выдано.");
+  }catch{
+    window.alert("Не удалось запросить разрешение на уведомления.");
+  }
+});
 const photoInput=document.getElementById("photo-input");
 document.getElementById("attach-photo")?.addEventListener("click",()=>photoInput?.click());
 async function preparePhoto(file){
