@@ -78,7 +78,7 @@ jobs:
                   });
               }
               @Override
-              protected void onPause() {
+              public void onPause() {
                   android.webkit.WebView webView = getBridge() != null ? getBridge().getWebView() : null;
                   if (webView != null) {
                       webView.evaluateJavascript("window.dispatchEvent(new Event('tmm-native-background'));", null);
@@ -86,7 +86,7 @@ jobs:
                   super.onPause();
               }
               @Override
-              protected void onResume() {
+              public void onResume() {
                   super.onResume();
                   android.webkit.WebView webView = getBridge() != null ? getBridge().getWebView() : null;
                   if (webView != null) {
