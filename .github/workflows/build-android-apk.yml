@@ -67,7 +67,7 @@ jobs:
           if "setOnLongClickListener" not in s:
               s = s.replace(
                   "import com.getcapacitor.BridgeActivity;",
-                  "import android.os.Bundle;\nimport android.webkit.WebView;\nimport com.getcapacitor.BridgeActivity;"
+                  "import android.os.Bundle;\nimport android.webkit.WebView;\nimport androidx.activity.OnBackPressedCallback;\nimport com.getcapacitor.BridgeActivity;"
               )
               s = s.replace(
                   "public class MainActivity extends BridgeActivity {",
@@ -79,6 +79,18 @@ jobs:
                   webView.setLongClickable(false);
                   webView.setHapticFeedbackEnabled(false);
                   webView.setOnLongClickListener(view -> true);
+                  getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
+                      @Override
+                      public void handleOnBackPressed() {
+                          WebView currentWebView = getBridge() != null ? getBridge().getWebView() : null;
+                          if (currentWebView != null && currentWebView.canGoBack()) {
+                              currentWebView.goBack();
+                          } else {
+                              setEnabled(false);
+                              getOnBackPressedDispatcher().onBackPressed();
+                          }
+                      }
+                  });
               }"""
               )
           if "setOnLongClickListener" not in s:

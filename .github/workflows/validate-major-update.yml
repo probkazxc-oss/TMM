@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - feature/major-update-2026-12-19
+      - fix/android-back-photo-viewer-2026-12-19
 
 permissions:
   contents: read
@@ -20,7 +21,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
         with:
-          ref: feature/major-update-2026-12-19
+          ref: ${{ github.ref }}
       - name: Setup Node
         uses: actions/setup-node@v4
         with:
@@ -46,6 +47,43 @@ jobs:
           ls -1 "$ANDROID_HOME/build-tools"
       - name: Prepare Android project
         run: npm run android:prepare
+
+      - name: Enable native Android back navigation
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          files = list(Path("android/app/src/main/java").rglob("MainActivity.java"))
+          if len(files) != 1:
+              raise SystemExit(f"Expected one MainActivity.java, found {len(files)}")
+          p = files[0]
+          s = p.read_text()
+          marker = "public class MainActivity extends BridgeActivity {"
+          method = """public class MainActivity extends BridgeActivity {
+              @Override
+              protected void onCreate(android.os.Bundle savedInstanceState) {
+                  super.onCreate(savedInstanceState);
+                  getOnBackPressedDispatcher().addCallback(this, new androidx.activity.OnBackPressedCallback(true) {
+                      @Override
+                      public void handleOnBackPressed() {
+                          android.webkit.WebView webView = getBridge() != null ? getBridge().getWebView() : null;
+                          if (webView != null && webView.canGoBack()) {
+                              webView.goBack();
+                          } else {
+                              setEnabled(false);
+                              getOnBackPressedDispatcher().onBackPressed();
+                          }
+                      }
+                  });
+              }"""
+          if "getOnBackPressedDispatcher().addCallback(this" not in s:
+              if marker not in s:
+                  raise SystemExit("Could not find MainActivity class declaration")
+              s = s.replace(marker, method, 1)
+          if "getOnBackPressedDispatcher().addCallback(this" not in s:
+              raise SystemExit("Could not patch Android back handling")
+          p.write_text(s)
+          print(f"Patched {p}")
+          PY
       - name: Restore stable Android debug signing key
         uses: actions/cache@v4
         with:
