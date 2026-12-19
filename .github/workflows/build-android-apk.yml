@@ -69,9 +69,9 @@ jobs:
               marker = "dependencies {"
               if marker not in root_text:
                   raise SystemExit("Could not find root Gradle dependencies block")
-              root_text = root_text.replace(marker, marker + "\\n        " + plugin_classpath, 1)
+              root_text = root_text.replace(marker, marker + "\n        " + plugin_classpath, 1)
           if "com.google.gms.google-services" not in app_text:
-              app_text += "\\n\\napply plugin: 'com.google.gms.google-services'\\n"
+              app_text += "\n\napply plugin: 'com.google.gms.google-services'\n"
           root.write_text(root_text)
           app.write_text(app_text)
           print("Configured Google Services Gradle plugin")
