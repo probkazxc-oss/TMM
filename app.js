@@ -1256,8 +1256,8 @@ function renderContactResults(profiles) {
   }
   contactResults.innerHTML = profiles.map(profile => `
     <article class="person-row">
-${avatarMarkup(profile,"person-avatar")}
-      <div class="person-info"><b>${escapeHTML(profile.display_name || profile.username)}</b><small>@${escapeHTML(profile.username)} · ${escapeHTML(profile.status || "Не в сети")}</small></div>
+<span class="person-profile-trigger" data-view-profile="${escapeHTML(profile.id)}">${avatarMarkup(profile,"person-avatar")}</span>
+      <div class="person-info" data-view-profile="${escapeHTML(profile.id)}"><b>${escapeHTML(profile.display_name || profile.username)}</b><small>@${escapeHTML(profile.username)} · ${escapeHTML(profile.status || "Не в сети")}</small></div>
       <button class="person-action" type="button" data-start-chat="${escapeHTML(profile.id)}">Написать</button>
     </article>`).join("");
   contactResults.querySelectorAll("[data-start-chat]").forEach(button => {
@@ -1287,6 +1287,78 @@ contactSearch?.addEventListener("input", () => {
   clearTimeout(contactSearchTimer);
   contactSearchTimer = setTimeout(searchContacts, 350);
 });
+
+let viewedProfile=null;
+const personProfileModal=document.getElementById("person-profile-modal");
+const personProfileContent=document.getElementById("person-profile-content");
+const personProfileClose=document.getElementById("person-profile-close");
+function closePersonProfile(){
+  if(personProfileModal)personProfileModal.hidden=true;
+  viewedProfile=null;
+}
+function formatProfileDate(value){
+  if(!value)return "";
+  const date=new Date(value);
+  if(Number.isNaN(date.getTime()))return "";
+  return new Intl.DateTimeFormat("ru-RU",{day:"numeric",month:"long",year:"numeric"}).format(date);
+}
+async function openPersonProfile(userId,knownProfile=null){
+  if(!userId||userId===currentUser?.id||!sb||!personProfileModal||!personProfileContent)return;
+  personProfileModal.hidden=false;
+  personProfileContent.innerHTML='<div class="person-profile-loading">Загружаем профиль…</div>';
+  const client=sb,user=currentUser;
+  let profile=knownProfile;
+  if(!profile||!profile.bio&&!profile.created_at){
+    const result=await client.from("profile_directory").select("*").eq("id",userId).maybeSingle();
+    if(result.error||!result.data){
+      if(client===sb&&currentUser?.id===user?.id)personProfileContent.innerHTML='<div class="person-profile-loading">Не удалось загрузить профиль. Проверь подключение.</div>';
+      return;
+    }
+    profile={...profile,...result.data};
+  }
+  if(client!==sb||currentUser?.id!==user?.id||personProfileModal.hidden)return;
+  viewedProfile=profile;
+  const displayName=profile.display_name||profile.username||"Пользователь";
+  const bio=String(profile.bio||"").trim();
+  const created=formatProfileDate(profile.created_at);
+  const status=profile.status||"Не в сети";
+  const avatar=avatarMarkup(profile,"person-profile-avatar");
+  personProfileContent.innerHTML=`
+    <div class="person-profile-top">
+      <div class="person-profile-avatar-wrap">${avatar}</div>
+      <h2>${escapeHTML(displayName)}</h2>
+      <p class="person-profile-status ${status==="В сети"?"is-online":""}">${escapeHTML(status)}</p>
+      ${bio?`<p class="person-profile-bio">${escapeHTML(bio)}</p>`:'<p class="person-profile-bio is-empty">Пользователь пока ничего не рассказал о себе.</p>'}
+    </div>
+    <div class="person-profile-details">
+      <div><span>Имя пользователя</span><b>@${escapeHTML(profile.username||"—")}</b></div>
+      ${created?`<div><span>Дата регистрации</span><b>${escapeHTML(created)}</b></div>`:""}
+    </div>
+    <button class="primary-button person-profile-message" id="person-profile-message" type="button">Написать сообщение</button>`;
+  document.getElementById("person-profile-message")?.addEventListener("click",async()=>{
+    const target=viewedProfile;
+    closePersonProfile();
+    if(target)await startConversation(target.id);
+  });
+}
+document.addEventListener("click",event=>{
+  const target=event.target.closest("[data-view-profile]");
+  if(!target)return;
+  event.preventDefault();
+  event.stopPropagation();
+  openPersonProfile(target.dataset.viewProfile);
+});
+personProfileClose?.addEventListener("click",closePersonProfile);
+personProfileModal?.addEventListener("click",event=>{
+  if(event.target===personProfileModal)closePersonProfile();
+});
+document.addEventListener("keydown",event=>{
+  if(event.key==="Escape"&&personProfileModal&&!personProfileModal.hidden)closePersonProfile();
+});
+document.querySelector(".conversation-person")?.addEventListener("click",()=>{
+  if(activePeer?.id)openPersonProfile(activePeer.id,activePeer);
+});
+
 async function startConversation(peerId) {
   if (!sb || !currentUser || !peerId || peerId === currentUser.id) return;
   const { data: peer, error: peerError } = await sb.from("profile_directory")
@@ -1339,13 +1411,14 @@ function renderChatRows(items,totalUnread=null){
     const c=item.conversation,peer=item.peer||{id:c.participant_a===currentUser.id?c.participant_b:c.participant_a,username:"пользователь",display_name:"Пользователь",status:"Не в сети"},last=item.last;
     const unread=Math.max(0,Number(item.unreadCount)||0);
     return `<button class="chat-row" type="button" data-open-chat="${c.id}" data-peer-id="${peer.id}">
-${avatarMarkup(peer,"person-avatar")}
-      <span class="chat-row-main"><b>${escapeHTML(peer.display_name||peer.username)}</b><small>${escapeHTML(last?.message_type==="image"?"📷 Фотография":(last?.body||"Начните общение"))}</small></span>
+<span class="person-profile-trigger" data-view-profile="${escapeHTML(peer.id)}">${avatarMarkup(peer,"person-avatar")}</span>
+      <span class="chat-row-main"><b data-view-profile="${escapeHTML(peer.id)}">${escapeHTML(peer.display_name||peer.username)}</b><small>${escapeHTML(last?.message_type==="image"?"📷 Фотография":(last?.body||"Начните общение"))}</small></span>
       <span class="chat-row-meta"><small>${escapeHTML(peer.status||"Не в сети")}</small><time>${escapeHTML(timeLabel(last?.created_at))}</time>${unread?'<span class="unread-badge" aria-label="'+unread+' непрочитанных">'+(unread>99?'99+':unread)+'</span>':''}</span>
     </button>`;
   }).join("");
   chatList.querySelectorAll("[data-open-chat]").forEach(button=>{
-    button.addEventListener("click",async()=>{
+    button.addEventListener("click",async event=>{
+      if(event.target.closest("[data-view-profile]"))return;
       const item=items.find(x=>x.conversation.id===button.dataset.openChat);
       if(item)await openConversation(item.conversation,item.peer||{id:button.dataset.peerId,username:"пользователь",display_name:"Пользователь",status:"Не в сети"});
     });
