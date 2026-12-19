@@ -122,6 +122,7 @@ h1{font-size:29px;line-height:1.1;letter-spacing:-.04em;margin:0;font-weight:700
 
 .message-meta{margin-top:5px;text-align:right;color:#b2a8bf;font-size:9px}
 .message-row{transition:filter .12s ease}
+.message-row.swiping{transition:none;will-change:transform}
 .message-row.selected .message-bubble{outline:2px solid #b99cff;outline-offset:2px;background:#493568}
 .message-selection-toolbar{display:flex;align-items:center;gap:7px;padding:8px 0;border-bottom:1px solid var(--line)}
 .message-selection-toolbar[hidden]{display:none}
