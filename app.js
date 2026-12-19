@@ -6,7 +6,7 @@ const accountClients=[createAuthClient("sb-wojharzjgqqafxbgjxpu-auth-token"),cre
 let sb=accountClients[0],activeSlot=0,pendingSlot=0,addingAccount=false;
 function readAccountRecords(){try{return JSON.parse(localStorage.getItem(ACCOUNT_RECORDS_KEY)||"{}")}catch{return {}}}
 function writeAccountRecords(records){try{localStorage.setItem(ACCOUNT_RECORDS_KEY,JSON.stringify(records))}catch{}}
-function saveAccountRecord(slot,user,profile){const records=readAccountRecords();records[slot]={userId:user.id,username:profile.username,displayName:profile.display_name||profile.username};writeAccountRecords(records);try{localStorage.setItem(ACTIVE_ACCOUNT_KEY,String(slot))}catch{}}
+function saveAccountRecord(slot,user,profile){const records=readAccountRecords();records[slot]={userId:user.id,username:profile.username,displayName:profile.display_name||profile.username,avatarPath:profile.avatar_path||null,bio:profile.bio||""};writeAccountRecords(records);try{localStorage.setItem(ACTIVE_ACCOUNT_KEY,String(slot))}catch{}}
 function accountInitial(record){return(record.displayName||record.username||"Т").slice(0,1).toUpperCase()}
 
 const screens = [...document.querySelectorAll("[data-screen]")];
@@ -155,6 +155,117 @@ async function savePrivacySetting(column,value){
 }
 document.getElementById("privacy-online")?.addEventListener("change",event=>savePrivacySetting("show_online_status",event.target.checked));
 document.getElementById("privacy-last-seen")?.addEventListener("change",event=>savePrivacySetting("show_last_seen",event.target.checked));
+
+const profileEditor=document.getElementById("profile-editor");
+const profileEditorStatus=document.getElementById("profile-editor-status");
+function setProfileEditorStatus(message,isError=false){
+  if(!profileEditorStatus)return;
+  profileEditorStatus.textContent=message;
+  profileEditorStatus.classList.toggle("error",isError);
+}
+document.getElementById("edit-profile-button")?.addEventListener("click",()=>{
+  if(!currentUser)return;
+  renderOwnProfile(currentProfile||{});
+  profileEditor.hidden=!profileEditor.hidden;
+  setProfileEditorStatus("");
+  if(!profileEditor.hidden)document.getElementById("profile-display-name")?.focus();
+});
+document.getElementById("cancel-profile-edit")?.addEventListener("click",()=>{
+  profileEditor.hidden=true;
+  setProfileEditorStatus("");
+});
+document.getElementById("save-profile-button")?.addEventListener("click",async()=>{
+  if(!currentUser||!sb||!navigator.onLine){setProfileEditorStatus("Для сохранения нужен интернет.",true);return;}
+  const display_name=document.getElementById("profile-display-name").value.trim();
+  const bio=document.getElementById("profile-bio").value.trim();
+  if(!display_name){setProfileEditorStatus("Имя не может быть пустым.",true);return;}
+  if(display_name.length>32){setProfileEditorStatus("Имя должно быть не длиннее 32 символов.",true);return;}
+  if(bio.length>160){setProfileEditorStatus("Описание должно быть не длиннее 160 символов.",true);return;}
+  const client=sb,userId=currentUser.id,button=document.getElementById("save-profile-button");
+  button.disabled=true;setProfileEditorStatus("Сохраняем…");
+  try{
+    const {data,error}=await client.from("profiles").update({display_name,bio})
+      .eq("id",userId)
+      .select("id,username,display_name,avatar_path,bio,created_at,show_last_seen,show_online_status")
+      .maybeSingle();
+    if(error||!data)throw error||new Error("Профиль не был обновлён.");
+    if(client!==sb||currentUser?.id!==userId)return;
+    currentProfile={...currentProfile,...data};
+    saveAccountRecord(activeSlot,currentUser,currentProfile);
+    renderOwnProfile(currentProfile);renderPrivacySettings(currentProfile);renderAccountManager();
+    setProfileEditorStatus("Изменения сохранены.");
+  }catch(error){
+    setProfileEditorStatus(error?.message||"Не удалось сохранить профиль.",true);
+  }finally{button.disabled=false;}
+});
+document.getElementById("choose-avatar-button")?.addEventListener("click",()=>{
+  document.getElementById("avatar-file-input")?.click();
+});
+async function compressAvatarImage(file){
+  if(!["image/jpeg","image/png","image/webp"].includes(file.type))throw new Error("Выбери изображение JPG, PNG или WebP.");
+  if(file.size>5*1024*1024)throw new Error("Файл слишком большой. Максимум 5 МБ.");
+  if(!("createImageBitmap" in window))return file;
+  const bitmap=await createImageBitmap(file);
+  const canvas=document.createElement("canvas");canvas.width=512;canvas.height=512;
+  const context=canvas.getContext("2d");
+  const scale=Math.max(512/bitmap.width,512/bitmap.height);
+  const width=bitmap.width*scale,height=bitmap.height*scale;
+  context.drawImage(bitmap,(512-width)/2,(512-height)/2,width,height);
+  bitmap.close?.();
+  return await new Promise(resolve=>canvas.toBlob(resolve,"image/webp",0.82))||file;
+}
+async function uploadProfileAvatar(file){
+  if(!currentUser||!sb||!navigator.onLine)throw new Error("Для загрузки аватарки нужен интернет.");
+  const client=sb,userId=currentUser.id,oldPath=currentProfile?.avatar_path||null;
+  const blob=await compressAvatarImage(file);
+  const extension=blob.type==="image/webp"?"webp":blob.type==="image/png"?"png":"jpg";
+  const path=`${userId}/${Date.now()}-${crypto.randomUUID().slice(0,8)}.${extension}`;
+  const {error:uploadError}=await client.storage.from("avatars").upload(path,blob,{
+    cacheControl:"3600",contentType:blob.type||file.type,upsert:false
+  });
+  if(uploadError)throw uploadError;
+  if(client!==sb||currentUser?.id!==userId){
+    await client.storage.from("avatars").remove([path]);
+    return;
+  }
+  const {data,error}=await client.from("profiles").update({avatar_path:path})
+    .eq("id",userId).select("avatar_path").maybeSingle();
+  if(error||!data){
+    await client.storage.from("avatars").remove([path]);
+    throw error||new Error("Не удалось сохранить ссылку на аватарку.");
+  }
+  currentProfile={...currentProfile,avatar_path:path};
+  saveAccountRecord(activeSlot,currentUser,currentProfile);
+  renderOwnProfile(currentProfile);renderAccountManager();refreshChats();
+  if(oldPath&&oldPath.startsWith(userId+"/"))await client.storage.from("avatars").remove([oldPath]);
+}
+document.getElementById("avatar-file-input")?.addEventListener("change",async event=>{
+  const file=event.target.files?.[0];if(!file)return;
+  const button=document.getElementById("choose-avatar-button");
+  button.disabled=true;setProfileEditorStatus("Обрабатываем фотографию…");
+  try{await uploadProfileAvatar(file);setProfileEditorStatus("Аватарка обновлена.");}
+  catch(error){setProfileEditorStatus(error?.message||"Не удалось загрузить аватарку.",true);}
+  finally{button.disabled=false;event.target.value="";}
+});
+document.getElementById("remove-avatar-button")?.addEventListener("click",async()=>{
+  if(!currentUser||!sb||!navigator.onLine){setProfileEditorStatus("Для удаления аватарки нужен интернет.",true);return;}
+  const client=sb,userId=currentUser.id,oldPath=currentProfile?.avatar_path;
+  if(!oldPath)return;
+  const button=document.getElementById("remove-avatar-button");button.disabled=true;
+  try{
+    const {data,error}=await client.from("profiles").update({avatar_path:null})
+      .eq("id",userId).select("avatar_path").maybeSingle();
+    if(error||!data)throw error||new Error("Не удалось убрать аватарку.");
+    if(client!==sb||currentUser?.id!==userId)return;
+    currentProfile={...currentProfile,avatar_path:null};
+    saveAccountRecord(activeSlot,currentUser,currentProfile);
+    renderOwnProfile(currentProfile);renderAccountManager();refreshChats();
+    if(oldPath.startsWith(userId+"/"))await client.storage.from("avatars").remove([oldPath]);
+    setProfileEditorStatus("Аватарка удалена.");
+  }catch(error){setProfileEditorStatus(error?.message||"Не удалось удалить аватарку.",true);}
+  finally{button.disabled=false;}
+});
+
 async function enterApp(user) {
   currentUser=user;
   currentProfile=null;
@@ -162,37 +273,29 @@ async function enterApp(user) {
   const records=readAccountRecords();
   const saved=records[activeSlot];
   const cachedProfile=saved?.userId===user.id
-    ?{id:user.id,username:saved.username,display_name:saved.displayName||saved.username}
-    :{id:user.id,username:meta.username||"",display_name:meta.display_name||meta.username||""};
+    ?{id:user.id,username:saved.username,display_name:saved.displayName||saved.username,avatar_path:saved.avatarPath||null,bio:saved.bio||""}
+    :{id:user.id,username:meta.username||"",display_name:meta.display_name||meta.username||"",avatar_path:null,bio:meta.bio||""};
   if(cachedProfile.username)saveAccountRecord(activeSlot,user,cachedProfile);
   currentProfile=cachedProfile;
-  const paintProfile=profile=>{
-    const card=document.querySelector(".profile-card");
-    if(!card||!profile)return;
-    card.querySelector("h2").textContent=profile.display_name||profile.username||"Аккаунт";
-    card.querySelector(".muted").textContent="@"+(profile.username||"—");
-    card.querySelector(".avatar").textContent=(profile.display_name||profile.username||"Т").slice(0,1).toUpperCase();
-    card.setAttribute("aria-label","Открыть список аккаунтов");
-  };
-  paintProfile(cachedProfile);
+  renderOwnProfile(cachedProfile);
   renderPrivacySettings(cachedProfile);
   showScreen("chats");
   renderAccountManager();
   await refreshChats({cacheOnly:true});
   if(navigator.onLine){
     let profileResult=await sb.from("profiles")
-      .select("id,username,display_name,avatar_path,created_at,show_last_seen,show_online_status")
+      .select("id,username,display_name,avatar_path,bio,created_at,show_last_seen,show_online_status")
       .eq("id",user.id).maybeSingle();
     if(profileResult.error||!profileResult.data){
       console.warn("TMM profile load failed:",profileResult.error?.message||"profile row missing");
       profileResult=await sb.from("profile_directory")
-        .select("id,username,display_name,avatar_path,status")
+        .select("id,username,display_name,avatar_path,bio,status")
         .eq("id",user.id).maybeSingle();
     }
     if(profileResult.data){
       currentProfile={...cachedProfile,...profileResult.data};
       saveAccountRecord(activeSlot,user,currentProfile);
-      paintProfile(currentProfile);
+      renderOwnProfile(currentProfile);
       renderPrivacySettings(currentProfile);
       renderAccountManager();
     }else{
@@ -541,6 +644,42 @@ function escapeHTML(value) {
 function initials(profile) {
   return (profile?.display_name || profile?.username || "Т").slice(0,1).toUpperCase();
 }
+function avatarPublicUrl(path){
+  if(!path||!sb?.storage)return "";
+  try{return sb.storage.from("avatars").getPublicUrl(path).data?.publicUrl||"";}catch{return "";}
+}
+function avatarMarkup(profile,className="person-avatar"){
+  const url=avatarPublicUrl(profile?.avatar_path);
+  return `<span class="avatar ${className}${url?" has-image":""}">${url?`<img src="${escapeHTML(url)}" alt="" loading="lazy">`:escapeHTML(initials(profile))}</span>`;
+}
+function setAvatarElement(element,profile){
+  if(!element)return;
+  const url=avatarPublicUrl(profile?.avatar_path);
+  element.innerHTML=url?`<img src="${escapeHTML(url)}" alt="" loading="lazy">`:escapeHTML(initials(profile));
+  element.classList.toggle("has-image",!!url);
+}
+function renderOwnProfile(profile){
+  if(!profile)return;
+  const card=document.querySelector(".profile-card");
+  if(card){
+    const name=card.querySelector("h2"),username=card.querySelector(".muted");
+    if(name)name.textContent=profile.display_name||profile.username||"Аккаунт";
+    if(username)username.textContent="@"+(profile.username||"—");
+    setAvatarElement(card.querySelector(".avatar"),profile);
+    card.setAttribute("aria-label","Открыть список аккаунтов");
+  }
+  const bioPreview=document.getElementById("profile-bio-preview");
+  if(bioPreview){bioPreview.textContent=profile.bio||"";bioPreview.hidden=!profile.bio;}
+  const created=document.getElementById("settings-created-at");
+  if(created)created.textContent=profile.created_at?new Intl.DateTimeFormat("ru-RU",{day:"numeric",month:"long",year:"numeric"}).format(new Date(profile.created_at)):"—";
+  const nameField=document.getElementById("profile-display-name");
+  const bioField=document.getElementById("profile-bio");
+  if(nameField)nameField.value=profile.display_name||"";
+  if(bioField)bioField.value=profile.bio||"";
+  setAvatarElement(document.getElementById("profile-avatar-preview"),profile);
+  const removeButton=document.getElementById("remove-avatar-button");
+  if(removeButton)removeButton.hidden=!profile.avatar_path;
+}
 function timeLabel(value) {
   if (!value) return "";
   return new Intl.DateTimeFormat("ru-RU",{hour:"2-digit",minute:"2-digit"}).format(new Date(value));
@@ -745,6 +884,7 @@ async function refreshActivePeerStatus(peerId,conversationId) {
   activePeer={...activePeer,...data};
   const status=document.getElementById("conversation-status");
   if(status)status.textContent=data.status||"Не в сети";
+  setAvatarElement(document.getElementById("conversation-avatar"),data);
 }
 
 async function setupInboxRealtime() {
@@ -787,7 +927,7 @@ function renderContactResults(profiles) {
   }
   contactResults.innerHTML = profiles.map(profile => `
     <article class="person-row">
-      <div class="avatar person-avatar">${escapeHTML(initials(profile))}</div>
+${avatarMarkup(profile,"person-avatar")}
       <div class="person-info"><b>${escapeHTML(profile.display_name || profile.username)}</b><small>@${escapeHTML(profile.username)} · ${escapeHTML(profile.status || "Не в сети")}</small></div>
       <button class="person-action" type="button" data-start-chat="${escapeHTML(profile.id)}">Написать</button>
     </article>`).join("");
@@ -857,7 +997,7 @@ function renderChatRows(items){
   chatList.innerHTML=items.map(item=>{
     const c=item.conversation,peer=item.peer||{id:c.participant_a===currentUser.id?c.participant_b:c.participant_a,username:"пользователь",display_name:"Пользователь",status:"Не в сети"},last=item.last;
     return `<button class="chat-row" type="button" data-open-chat="${c.id}" data-peer-id="${peer.id}">
-      <span class="avatar person-avatar">${escapeHTML(initials(peer))}</span>
+${avatarMarkup(peer,"person-avatar")}
       <span class="chat-row-main"><b>${escapeHTML(peer.display_name||peer.username)}</b><small>${escapeHTML(last?.message_type==="image"?"📷 Фотография":(last?.body||"Начните общение"))}</small></span>
       <span class="chat-row-meta"><small>${escapeHTML(peer.status||"Не в сети")}</small><time>${escapeHTML(timeLabel(last?.created_at))}</time></span>
     </button>`;
@@ -941,7 +1081,7 @@ async function openConversation(conversation,peer,skipQueueRetry=false) {
   loadedMessages=new Map();
   document.getElementById("conversation-name").textContent=peer.display_name||peer.username;
   document.getElementById("conversation-status").textContent=peer.status||"Не в сети";
-  document.getElementById("conversation-avatar").textContent=initials(peer);
+  setAvatarElement(document.getElementById("conversation-avatar"),peer);
   refreshActivePeerStatus(peer.id,conversation.id);
   messageList.innerHTML="";
   showScreen("conversation");
@@ -1277,7 +1417,7 @@ function renderAccountManager(){
   accountOptions.innerHTML="";
   entries.forEach(([slot,record])=>{
     const button=document.createElement("button");button.type="button";button.className="account-option"+(Number(slot)===activeSlot?" active":"");
-    const avatar=document.createElement("span");avatar.className="avatar";avatar.textContent=accountInitial(record);
+    const avatar=document.createElement("span");avatar.className="avatar";setAvatarElement(avatar,{display_name:record.displayName,username:record.username,avatar_path:record.avatarPath});
     const info=document.createElement("span");info.className="account-option-info";
     const display=document.createElement("b");display.textContent=record.displayName||record.username||"Аккаунт";
     const username=document.createElement("small");username.textContent="@"+(record.username||"username");
