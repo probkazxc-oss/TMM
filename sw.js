@@ -1,4 +1,4 @@
-const CACHE_NAME = "tmm-shell-v11";
+const CACHE_NAME = "tmm-shell-v12";
 const APP_SHELL = ["/", "/index.html", "/styles.css", "/app.js", "/manifest.webmanifest", "/assets/wallpapers/neon-city.svg", "/assets/wallpapers/mystic-forest.svg", "/assets/wallpapers/deep-space.svg", "/assets/wallpapers/hidden-surprise.svg"];
 self.addEventListener("install", event => {
   event.waitUntil(caches.open(CACHE_NAME).then(cache => cache.addAll(APP_SHELL)));
