@@ -225,3 +225,9 @@ body[data-wallpaper="forest"] .wallpaper-choice.selected{border-color:#8fd59b}
 body[data-wallpaper="space"] .wallpaper-choice.selected{border-color:#c49aff}
 body[data-wallpaper="secret"] .wallpaper-choice.selected{border-color:#d2ae7c}
 
+
+/* Unread message counters */
+.chat-row-meta{position:relative}
+.unread-badge,.nav-unread-badge{display:inline-flex;align-items:center;justify-content:center;min-width:19px;height:19px;padding:0 6px;border-radius:999px;background:var(--accent-strong);color:#fff;font-size:10px;font-weight:700;line-height:1;font-variant-numeric:tabular-nums}
+.nav-unread-badge{position:absolute;top:2px;left:calc(50% + 12px);min-width:17px;height:17px;padding:0 5px;font-size:9px}
+.nav-item{position:relative}
