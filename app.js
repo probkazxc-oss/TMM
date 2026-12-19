@@ -574,7 +574,15 @@ async function notifyIncomingMessage(message) {
     .select("display_name,username").eq("id",message.sender_id).maybeSingle();
   const title=peer?.display_name || peer?.username || "Новое сообщение";
   const body=message.message_type==="image" ? "Отправил фотографию" : "Новое сообщение";
-  try { new Notification(title,{body,tag:"tmm-"+message.conversation_id}); } catch {}
+  const options={body,tag:"tmm-"+message.conversation_id,data:{url:"/"}};
+  try{
+    if("serviceWorker" in navigator){
+      const registration=await navigator.serviceWorker.ready;
+      await registration.showNotification(title,options);
+    }else new Notification(title,options);
+  }catch{
+    try{new Notification(title,options)}catch{}
+  }
 }
 async function setupInboxRealtime() {
   if(!sb||!currentUser)return;
