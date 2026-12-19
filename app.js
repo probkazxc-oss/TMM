@@ -392,6 +392,7 @@ let contactSearchTimer = null;
 let chatRefreshTimer = null;
 let loadedMessages = new Map();
 let selectedMessages = new Set();
+let selectionBackEntry = false;
 let messageHoldTimer = null;
 let holdTargetRow = null;
 let suppressMessageClick = false;
@@ -410,9 +411,10 @@ function renderMessageSelection(){
 }
 function toggleMessageSelection(row){
   if(!row)return;
-  if(selectedMessages.size===0&&!selectedMessages.has(row))pushBackEntry();
+  if(selectedMessages.size===0&&!selectedMessages.has(row)){pushBackEntry();selectionBackEntry=true;}
   if(selectedMessages.has(row))selectedMessages.delete(row);else selectedMessages.add(row);
   renderMessageSelection();
+  if(selectedMessages.size===0&&selectionBackEntry)window.history.back();
 }
 function clearMessageSelection(){
   selectedMessages.clear();
@@ -425,10 +427,10 @@ selectionToolbar.querySelector("[data-selection-delete]").addEventListener("clic
   button.disabled=true;
   for(const row of rows)await deleteMessage(row._tmmMessage,row,null);
   button.disabled=false;
-  if(selectedMessages.size)window.history.back();else clearMessageSelection();
+  if(selectionBackEntry)window.history.back();else clearMessageSelection();
 });
 selectionToolbar.querySelector("[data-selection-cancel]").addEventListener("click",()=>{
-  if(selectedMessages.size)window.history.back();else clearMessageSelection();
+  if(selectionBackEntry)window.history.back();else clearMessageSelection();
 });
 messageList.addEventListener("pointerdown",event=>{
   const row=event.target.closest(".message-row");
@@ -1157,7 +1159,8 @@ window.addEventListener("popstate",()=>{
   if(!imageViewer.hidden){
     closeImageViewer();
     handled=true;
-  }else if(selectedMessages.size){
+  }else if(selectionBackEntry){
+    selectionBackEntry=false;
     clearMessageSelection();
     handled=true;
   }else if(!accountOverlay.hidden){
