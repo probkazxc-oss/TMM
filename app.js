@@ -133,7 +133,7 @@ async function updatePresence() {
   if(releasing?.userId===user.id)try{await releasing.promise;}catch{}
   if(presencePaused||sb!==client||currentUser?.id!==user.id||!navigator.onLine||document.visibilityState==="hidden")return;
   const request=client.from("profiles")
-    .update({ last_seen_at: new Date().toISOString() })
+    .update({ presence_status:"В сети", last_seen_at:new Date().toISOString() })
     .eq("id", user.id);
   const pending={userId:user.id,promise:request};
   presenceUpdateInFlight=pending;
