@@ -20,3 +20,16 @@ self.addEventListener("fetch", event => {
     return response;
   }).catch(() => caches.match("/index.html"))));
 });
+self.addEventListener("notificationclick", event => {
+  event.notification.close();
+  const target = event.notification.data?.url || "/";
+  event.waitUntil(clients.matchAll({ type: "window", includeUncontrolled: true }).then(async windows => {
+    const existing = windows.find(client => client.url.startsWith(self.location.origin));
+    if (existing) {
+      await existing.focus();
+      if ("navigate" in existing) await existing.navigate(target);
+      return;
+    }
+    await clients.openWindow(target);
+  }));
+});
