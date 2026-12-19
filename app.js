@@ -206,7 +206,11 @@ authForm.addEventListener("submit", async event => {
       if(data.session){
         presencePaused=true;
         if(currentUser){const released=await releasePresence(currentUser,sb);if(!released)throw new Error("Не удалось подтвердить выход с предыдущего аккаунта. Проверь соединение и повтори переключение.");}
-        if(messageChannel&&sb)await sb.removeChannel(messageChannel);
+        if(inboxChannel&&sb)await sb.removeChannel(inboxChannel);
+        inboxChannel=null;
+        if(inboxChannel&&sb)await sb.removeChannel(inboxChannel);
+      inboxChannel=null;
+      if(messageChannel&&sb)await sb.removeChannel(messageChannel);
         messageChannel=null;activeConversation=null;activePeer=null;loadedMessages=new Map();
         sb=targetClient;activeSlot=pendingSlot;addingAccount=false;presencePaused=false;
         await enterApp(data.user);
@@ -236,6 +240,8 @@ authForm.addEventListener("submit", async event => {
       if(error)throw error;
       presencePaused=true;
       if(currentUser){const released=await releasePresence(currentUser,sb);if(!released)throw new Error("Не удалось подтвердить выход с предыдущего аккаунта. Проверь соединение и повтори переключение.");}
+      if(inboxChannel&&sb)await sb.removeChannel(inboxChannel);
+      inboxChannel=null;
       if(messageChannel&&sb)await sb.removeChannel(messageChannel);
       messageChannel=null;activeConversation=null;activePeer=null;loadedMessages=new Map();
       sb=targetClient;activeSlot=pendingSlot;addingAccount=false;presencePaused=false;
