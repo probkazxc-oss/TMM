@@ -1,0 +1,6 @@
+{
+  "appId": "com.tmm.messenger",
+  "appName": "ТММ",
+  "webDir": "www",
+  "bundledWebRuntime": false
+}
