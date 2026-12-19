@@ -234,6 +234,10 @@ async function uploadProfileAvatar(file){
     await client.storage.from("avatars").remove([path]);
     throw error||new Error("Не удалось сохранить ссылку на аватарку.");
   }
+  if(client!==sb||currentUser?.id!==userId){
+    if(oldPath&&oldPath.startsWith(userId+"/"))await client.storage.from("avatars").remove([oldPath]);
+    return;
+  }
   currentProfile={...currentProfile,avatar_path:path};
   saveAccountRecord(activeSlot,currentUser,currentProfile);
   renderOwnProfile(currentProfile);renderAccountManager();refreshChats();
@@ -256,7 +260,10 @@ document.getElementById("remove-avatar-button")?.addEventListener("click",async(
     const {data,error}=await client.from("profiles").update({avatar_path:null})
       .eq("id",userId).select("avatar_path").maybeSingle();
     if(error||!data)throw error||new Error("Не удалось убрать аватарку.");
-    if(client!==sb||currentUser?.id!==userId)return;
+    if(client!==sb||currentUser?.id!==userId){
+      if(oldPath.startsWith(userId+"/"))await client.storage.from("avatars").remove([oldPath]);
+      return;
+    }
     currentProfile={...currentProfile,avatar_path:null};
     saveAccountRecord(activeSlot,currentUser,currentProfile);
     renderOwnProfile(currentProfile);renderAccountManager();refreshChats();
