@@ -117,6 +117,41 @@ function setBusy(busy) {
     : authMode === "register" ? "Создать аккаунт" : "Войти";
 }
 
+const TMM_THEME_KEY="tmm-theme";
+function applyTmmTheme(theme){
+  const value=theme==="light"?"light":"dark";
+  document.body.dataset.theme=value;
+  const picker=document.getElementById("tmm-theme");
+  if(picker)picker.value=value;
+  try{localStorage.setItem(TMM_THEME_KEY,value)}catch{}
+}
+applyTmmTheme(localStorage.getItem(TMM_THEME_KEY)||"dark");
+function renderPrivacySettings(profile=currentProfile){
+  const username=document.getElementById("settings-username");
+  if(username)username.textContent="@"+(profile?.username||"—");
+  const online=document.getElementById("privacy-online");
+  const lastSeen=document.getElementById("privacy-last-seen");
+  if(online)online.checked=profile?.show_online_status!==false;
+  if(lastSeen)lastSeen.checked=profile?.show_last_seen!==false;
+}
+document.getElementById("tmm-theme")?.addEventListener("change",event=>applyTmmTheme(event.target.value));
+async function savePrivacySetting(column,value){
+  if(!currentUser||!sb||!navigator.onLine){
+    window.alert("Для изменения конфиденциальности нужно подключение к интернету.");
+    renderPrivacySettings();
+    return;
+  }
+  const {error}=await sb.from("profiles").update({[column]:value}).eq("id",currentUser.id);
+  if(error){
+    console.warn("TMM privacy setting update failed:",error.message);
+    window.alert("Не удалось сохранить настройку. Попробуй ещё раз.");
+    renderPrivacySettings();
+    return;
+  }
+  if(currentProfile)currentProfile[column]=value;
+}
+document.getElementById("privacy-online")?.addEventListener("change",event=>savePrivacySetting("show_online_status",event.target.checked));
+document.getElementById("privacy-last-seen")?.addEventListener("change",event=>savePrivacySetting("show_last_seen",event.target.checked));
 async function enterApp(user) {
   currentUser=user;
   const records=readAccountRecords();
@@ -135,7 +170,7 @@ async function enterApp(user) {
   // Cached conversations are painted before any network request.
   await refreshChats({cacheOnly:true});
   if(navigator.onLine){
-    const {data,error}=await sb.from("profiles").select("id,username,display_name,avatar_path,created_at").eq("id",user.id).single();
+    const {data,error}=await sb.from("profiles").select("id,username,display_name,avatar_path,created_at,show_last_seen,show_online_status").eq("id",user.id).single();
     if(!error&&data){
       currentProfile=data;
       saveAccountRecord(activeSlot,user,data);
@@ -144,6 +179,9 @@ async function enterApp(user) {
       profileCard.querySelector(".muted").textContent="@"+data.username;
       profileCard.querySelector(".avatar").textContent=(data.display_name||data.username||"Т").slice(0,1).toUpperCase();
       profileCard.setAttribute("aria-label","Открыть список аккаунтов");
+      renderPrivacySettings(data);
+    }else if(cachedProfile){
+      renderPrivacySettings({username:cachedProfile.username});
     }else if(!cachedProfile)formMessage.textContent="Аккаунт восстановлен, но профиль пока недоступен. Проверь подключение.";
     await updatePresence();
     await refreshChats();
