@@ -65,6 +65,17 @@
           </label>
           <button class="primary-button" id="send-recovery" type="button">Отправить ссылку</button>
         </div>
+        <div id="recovery-complete" class="recovery-panel" hidden>
+          <label class="field">
+            <span>Новый пароль</span>
+            <input id="new-password" type="password" minlength="8" maxlength="128" autocomplete="new-password" placeholder="Не менее 8 символов">
+          </label>
+          <label class="field">
+            <span>Повтори новый пароль</span>
+            <input id="repeat-new-password" type="password" minlength="8" maxlength="128" autocomplete="new-password" placeholder="Повтори пароль">
+          </label>
+          <button class="primary-button" id="update-password" type="button">Сохранить новый пароль</button>
+        </div>
         <p class="auth-footnote">Почта нужна только для входа в аккаунт и его восстановления. В профиле отображается твой @username.</p>
         <button class="preview-link" id="preview-button" type="button">Посмотреть интерфейс приложения</button>
       </section>
