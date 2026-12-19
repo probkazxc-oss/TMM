@@ -311,6 +311,11 @@ body[data-wallpaper]:not([data-wallpaper="none"]) select {
 .message-reply-preview{display:flex;flex-direction:column;gap:3px;width:100%;margin:0 0 8px;padding:6px 9px;border:0;border-left:3px solid var(--accent);border-radius:5px;background:var(--panel);color:var(--text);text-align:left;cursor:pointer;min-width:0}
 .message-reply-preview b{font-size:10px;color:var(--accent);font-weight:700}
 .message-reply-preview span{font-size:11px;line-height:1.35;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.edit-composer-preview{display:flex;align-items:center;gap:10px;margin:8px 0 0;padding:8px 10px;border:1px solid var(--line);border-left:3px solid var(--accent);border-radius:11px;background:var(--panel)}
+.edit-composer-preview[hidden]{display:none!important}
+.edit-composer-preview .reply-composer-copy b{color:var(--accent)}
+.edit-composer-preview>button{width:30px;height:30px;border:1px solid var(--line);border-radius:9px;background:var(--panel-2);color:var(--text);font-size:20px}
+.message-selection-toolbar button[data-selection-edit]{border-color:var(--accent);background:var(--panel-2);color:var(--accent)}
 .reply-composer-preview{display:flex;align-items:center;gap:10px;margin:8px 0 0;padding:8px 10px;border:1px solid var(--line);border-left:3px solid var(--accent);border-radius:11px;background:var(--panel)}
 .reply-composer-preview[hidden]{display:none!important}
 .reply-composer-copy{display:flex;flex:1;flex-direction:column;gap:3px;min-width:0}
