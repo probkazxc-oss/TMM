@@ -24,153 +24,69 @@
           <h1 id="auth-title">С возвращением</h1>
           <p class="auth-subtitle" id="auth-subtitle">Войди по своему username и паролю.</p>
         </div>
-
         <div class="auth-tabs" role="tablist" aria-label="Вход или регистрация">
           <button class="auth-tab selected" type="button" data-auth-mode="login">Войти</button>
           <button class="auth-tab" type="button" data-auth-mode="register">Создать аккаунт</button>
         </div>
-
         <form id="auth-form" class="auth-form">
-          <label class="field" id="display-name-field" hidden>
-            <span>Имя</span>
-            <input id="display-name" type="text" maxlength="32" placeholder="Как тебя будут видеть" autocomplete="name">
-          </label>
-          <label class="field">
-            <span>Username</span>
-            <div class="input-prefix"><b>@</b><input id="username" type="text" minlength="3" maxlength="24" placeholder="твой_ник" autocomplete="username" autocapitalize="none" spellcheck="false" required></div>
-            <small>От 3 до 24 символов. Латинские буквы, цифры и _.</small>
-          </label>
-          <label class="field" id="email-field" hidden>
-            <span>Электронная почта</span>
-            <input id="email" type="email" maxlength="254" placeholder="name@example.com" autocomplete="email">
-            <small>Нужна для подтверждения аккаунта и восстановления пароля. Другим пользователям не показывается.</small>
-          </label>
-          <label class="field">
-            <span>Пароль</span>
-            <input id="password" type="password" minlength="8" maxlength="128" placeholder="Не менее 8 символов" autocomplete="current-password" required>
-          </label>
-          <label class="field" id="confirm-password-field" hidden>
-            <span>Повтори пароль</span>
-            <input id="confirm-password" type="password" minlength="8" maxlength="128" placeholder="Повтори пароль" autocomplete="new-password">
-          </label>
+          <label class="field" id="display-name-field" hidden><span>Имя</span><input id="display-name" type="text" maxlength="32" placeholder="Как тебя будут видеть" autocomplete="name"></label>
+          <label class="field"><span>Username</span><div class="input-prefix"><b>@</b><input id="username" type="text" minlength="3" maxlength="24" placeholder="твой_ник" autocomplete="username" autocapitalize="none" spellcheck="false" required></div><small>От 3 до 24 символов. Латинские буквы, цифры и _.</small></label>
+          <label class="field" id="email-field" hidden><span>Электронная почта</span><input id="email" type="email" maxlength="254" placeholder="name@example.com" autocomplete="email"><small>Нужна для подтверждения аккаунта и восстановления пароля. Другим пользователям не показывается.</small></label>
+          <label class="field"><span>Пароль</span><input id="password" type="password" minlength="8" maxlength="128" placeholder="Не менее 8 символов" autocomplete="current-password" required></label>
+          <label class="field" id="confirm-password-field" hidden><span>Повтори пароль</span><input id="confirm-password" type="password" minlength="8" maxlength="128" placeholder="Повтори пароль" autocomplete="new-password"></label>
           <p class="form-message" id="form-message" role="status"></p>
           <button class="primary-button auth-submit" id="auth-submit" type="submit">Войти</button>
         </form>
-
         <button class="preview-link" id="forgot-password" type="button">Забыли пароль?</button>
-        <div id="recovery-panel" class="recovery-panel" hidden>
-          <label class="field">
-            <span>Почта аккаунта</span>
-            <input id="recovery-email" type="email" placeholder="name@example.com" autocomplete="email">
-          </label>
-          <button class="primary-button" id="send-recovery" type="button">Отправить ссылку</button>
-        </div>
-        <div id="recovery-complete" class="recovery-panel" hidden>
-          <label class="field">
-            <span>Новый пароль</span>
-            <input id="new-password" type="password" minlength="8" maxlength="128" autocomplete="new-password" placeholder="Не менее 8 символов">
-          </label>
-          <label class="field">
-            <span>Повтори новый пароль</span>
-            <input id="repeat-new-password" type="password" minlength="8" maxlength="128" autocomplete="new-password" placeholder="Повтори пароль">
-          </label>
-          <button class="primary-button" id="update-password" type="button">Сохранить новый пароль</button>
-        </div>
+        <div id="recovery-panel" class="recovery-panel" hidden><label class="field"><span>Почта аккаунта</span><input id="recovery-email" type="email" placeholder="name@example.com" autocomplete="email"></label><button class="primary-button" id="send-recovery" type="button">Отправить ссылку</button></div>
+        <div id="recovery-complete" class="recovery-panel" hidden><label class="field"><span>Новый пароль</span><input id="new-password" type="password" minlength="8" maxlength="128" autocomplete="new-password" placeholder="Не менее 8 символов"></label><label class="field"><span>Повтори новый пароль</span><input id="repeat-new-password" type="password" minlength="8" maxlength="128" autocomplete="new-password" placeholder="Повтори пароль"></label><button class="primary-button" id="update-password" type="button">Сохранить новый пароль</button></div>
         <p class="auth-footnote">Почта нужна только для входа в аккаунт и его восстановления. В профиле отображается твой @username.</p>
         <button class="preview-link" id="preview-button" type="button">Посмотреть интерфейс приложения</button>
       </section>
 
       <section class="screen" data-screen="chats">
-        <div class="section-heading">
-          <div><p class="eyebrow">ЛИЧНОЕ ОБЩЕНИЕ</p><h1>Чаты</h1></div>
-          <button class="icon-button" id="new-chat" aria-label="Найти собеседника" title="Найти собеседника">＋</button>
-        </div>
+        <div class="section-heading"><div><p class="eyebrow">ЛИЧНОЕ ОБЩЕНИЕ</p><h1>Чаты</h1></div><button class="icon-button" id="new-chat" aria-label="Найти собеседника" title="Найти собеседника">＋</button></div>
         <div class="search-wrap"><span>⌕</span><input id="chat-search" type="search" placeholder="Поиск по чатам" autocomplete="off"></div>
-        <div id="chat-list" class="chat-list">
-          <div class="empty-state"><div class="empty-icon">✉</div><h2>Пока тихо</h2><p>Когда появятся диалоги, они будут здесь.</p><button class="primary-button" data-go="contacts">Найти человека</button></div>
-        </div>
+        <div id="chat-list" class="chat-list"><div class="empty-state"><div class="empty-icon">✉</div><h2>Пока тихо</h2><p>Когда появятся диалоги, они будут здесь.</p><button class="primary-button" data-go="contacts">Найти человека</button></div></div>
       </section>
-
-      <section class="screen" data-screen="contacts">
-        <div class="section-heading"><div><p class="eyebrow">ЛЮДИ</p><h1>Контакты</h1></div></div>
-        <div class="search-wrap"><span>@</span><input id="username-search" type="search" placeholder="Поиск по @username" autocomplete="off" autocapitalize="none"></div>
-        <div id="contact-results" class="contact-results"><div class="empty-state compact"><div class="empty-icon">⌕</div><h2>Найди собеседника</h2><p>Введи username человека. Поиск по номеру телефона и email не используется.</p></div></div>
-      </section>
-
+      <section class="screen" data-screen="contacts"><div class="section-heading"><div><p class="eyebrow">ЛЮДИ</p><h1>Контакты</h1></div></div><div class="search-wrap"><span>@</span><input id="username-search" type="search" placeholder="Поиск по @username" autocomplete="off" autocapitalize="none"></div><div id="contact-results" class="contact-results"><div class="empty-state compact"><div class="empty-icon">⌕</div><h2>Найди собеседника</h2><p>Введи username человека. Поиск по номеру телефона и email не используется.</p></div></div></section>
       <section class="screen conversation-screen" data-screen="conversation">
-        <div class="conversation-heading">
-          <button class="back-button" id="back-to-chats" type="button" aria-label="Назад">‹</button>
-          <div class="conversation-person"><div class="avatar small-avatar" id="conversation-avatar">Т</div><div><h2 id="conversation-name">Диалог</h2><p class="muted" id="conversation-status">Не в сети</p></div></div>
-          <button class="chat-settings-button" id="chat-settings" type="button" aria-label="Настройки чата" title="Настройки чата">⚙</button>
-        </div>
-        <div class="chat-settings-panel" id="chat-settings-panel" hidden>
-          <label><input type="checkbox" id="chat-notifications-enabled" checked> Уведомления этого чата</label>
-          <button class="enable-notifications-button" id="enable-notifications" type="button">Разрешить системные уведомления</button>
-          <small>Настройка действует только для этого диалога. Для push-уведомлений при полностью закрытом приложении потребуется подключить Firebase.</small>
-        </div>
+        <div class="conversation-heading"><button class="back-button" id="back-to-chats" type="button" aria-label="Назад">‹</button><div class="conversation-person"><div class="avatar small-avatar" id="conversation-avatar">Т</div><div><h2 id="conversation-name">Диалог</h2><p class="muted" id="conversation-status">Не в сети</p></div></div><button class="chat-settings-button" id="chat-settings" type="button" aria-label="Настройки чата" title="Настройки чата">⚙</button></div>
+        <div class="chat-settings-panel" id="chat-settings-panel" hidden><label><input type="checkbox" id="chat-notifications-enabled" checked> Уведомления этого чата</label><button class="enable-notifications-button" id="enable-notifications" type="button">Разрешить системные уведомления</button><small>Настройка действует только для этого диалога. Для push-уведомлений при полностью закрытом приложении потребуется подключить Firebase.</small></div>
         <div id="message-list" class="message-list" aria-live="polite"></div>
-        <form id="message-form" class="message-composer">
-          <button class="attach-photo-button" id="attach-photo" type="button" aria-label="Прикрепить фото" title="Прикрепить фото">＋</button>
-          <input id="photo-input" type="file" accept="image/*" hidden>
-          <textarea id="message-input" rows="1" maxlength="10000" placeholder="Сообщение..." aria-label="Сообщение"></textarea>
-          <button class="send-button" id="send-message" type="submit" aria-label="Отправить">➤</button>
-        </form>
+        <form id="message-form" class="message-composer"><button class="attach-photo-button" id="attach-photo" type="button" aria-label="Прикрепить фото" title="Прикрепить фото">＋</button><input id="photo-input" type="file" accept="image/*" hidden><textarea id="message-input" rows="1" maxlength="10000" placeholder="Сообщение..." aria-label="Сообщение"></textarea><button class="send-button" id="send-message" type="submit" aria-label="Отправить">➤</button></form>
       </section>
-
       <section class="screen" data-screen="profile">
         <div class="section-heading"><div><p class="eyebrow">ТВОЙ АККАУНТ</p><h1>Профиль и настройки</h1></div></div>
-        <div class="profile-card">
-          <div class="avatar" id="profile-card-avatar">Т</div>
-          <div class="profile-card-info"><h2>Гость</h2><p class="muted">Аккаунт ещё не создан</p><p class="profile-bio-preview" id="profile-bio-preview" hidden></p></div>
-        </div>
+        <div class="profile-card"><div class="avatar" id="profile-card-avatar">Т</div><div class="profile-card-info"><h2>Гость</h2><p class="muted">Аккаунт ещё не создан</p><p class="profile-bio-preview" id="profile-bio-preview" hidden></p></div></div>
         <button class="secondary-button profile-edit-button" id="edit-profile-button" type="button">Редактировать профиль</button>
         <section class="profile-editor" id="profile-editor" hidden>
-          <div class="profile-editor-avatar-row">
-            <div class="avatar profile-editor-avatar" id="profile-avatar-preview">Т</div>
-            <div class="profile-editor-avatar-info"><b>Фото профиля</b><small>Квадратная миниатюра, до 5 МБ. Фото автоматически сжимается.</small>
-              <div class="profile-editor-avatar-actions"><button class="secondary-button" id="choose-avatar-button" type="button">Выбрать фото</button><button class="secondary-button" id="remove-avatar-button" type="button" hidden>Убрать</button></div>
-              <input id="avatar-file-input" type="file" accept="image/jpeg,image/png,image/webp" hidden>
-            </div>
-          </div>
+          <div class="profile-editor-avatar-row"><div class="avatar profile-editor-avatar" id="profile-avatar-preview">Т</div><div class="profile-editor-avatar-info"><b>Фото профиля</b><small>Квадратная миниатюра, до 5 МБ. Фото автоматически сжимается.</small><div class="profile-editor-avatar-actions"><button class="secondary-button" id="choose-avatar-button" type="button">Выбрать фото</button><button class="secondary-button" id="remove-avatar-button" type="button" hidden>Убрать</button></div><input id="avatar-file-input" type="file" accept="image/jpeg,image/png,image/webp" hidden></div></div>
           <label class="field profile-editor-field"><span>Имя</span><input id="profile-display-name" type="text" maxlength="32" placeholder="Как тебя будут видеть" autocomplete="name"></label>
           <label class="field profile-editor-field"><span>О себе</span><textarea id="profile-bio" rows="3" maxlength="160" placeholder="Пара слов о себе"></textarea><small>До 160 символов.</small></label>
-          <div class="profile-editor-actions"><button class="primary-button" id="save-profile-button" type="button">Сохранить</button><button class="secondary-button" id="cancel-profile-edit" type="button">Свернуть</button></div>
-          <p class="profile-editor-status" id="profile-editor-status" role="status"></p>
+          <div class="profile-editor-actions"><button class="primary-button" id="save-profile-button" type="button">Сохранить</button><button class="secondary-button" id="cancel-profile-edit" type="button">Свернуть</button></div><p class="profile-editor-status" id="profile-editor-status" role="status"></p>
         </section>
-
         <div class="settings-section-title">ОФОРМЛЕНИЕ</div>
-        <div class="settings-group">
-          <label class="settings-row" for="tmm-theme"><span><b>Тема оформления</b><small>Настройка внешнего вида приложения</small></span>
-            <select class="setting-select" id="tmm-theme"><option value="dark">Тёмная</option><option value="light">Светлая</option></select>
-          </label>
+        <div class="settings-group"><label class="settings-row" for="tmm-theme"><span><b>Тема оформления</b><small>Настройка внешнего вида приложения</small></span><select class="setting-select" id="tmm-theme"><option value="dark">Тёмная</option><option value="light">Светлая</option></select></label></div>
+        <div class="settings-section-title">ФОН ПРИЛОЖЕНИЯ</div>
+        <p class="settings-note wallpaper-note">Выбери изображение. Цвета панелей, сообщений и акцентов подстроятся автоматически.</p>
+        <div class="wallpaper-grid" id="wallpaper-picker" role="group" aria-label="Фон приложения">
+          <button class="wallpaper-choice selected" type="button" data-wallpaper-choice="none" aria-pressed="true"><span class="wallpaper-thumb wallpaper-thumb-none"></span><span>Стандартный</span></button>
+          <button class="wallpaper-choice" type="button" data-wallpaper-choice="neon" aria-pressed="false"><span class="wallpaper-thumb wallpaper-thumb-neon"></span><span>Неоновый город</span></button>
+          <button class="wallpaper-choice" type="button" data-wallpaper-choice="forest" aria-pressed="false"><span class="wallpaper-thumb wallpaper-thumb-forest"></span><span>Мистический лес</span></button>
+          <button class="wallpaper-choice" type="button" data-wallpaper-choice="space" aria-pressed="false"><span class="wallpaper-thumb wallpaper-thumb-space"></span><span>Космос</span></button>
+          <button class="wallpaper-choice" type="button" data-wallpaper-choice="secret" aria-pressed="false"><span class="wallpaper-thumb wallpaper-thumb-secret"></span><span>Секретный фон</span></button>
         </div>
-
         <div class="settings-section-title">КОНФИДЕНЦИАЛЬНОСТЬ</div>
-        <div class="settings-group">
-          <label class="settings-row setting-toggle-row" for="privacy-online"><span><b>Показывать статус «В сети»</b><small>Разрешить другим видеть, когда ты онлайн</small></span><input class="setting-toggle" id="privacy-online" type="checkbox" checked></label>
-          <label class="settings-row setting-toggle-row" for="privacy-last-seen"><span><b>Показывать время посещения</b><small>Разрешить другим видеть «Был недавно»</small></span><input class="setting-toggle" id="privacy-last-seen" type="checkbox" checked></label>
-        </div>
+        <div class="settings-group"><label class="settings-row setting-toggle-row" for="privacy-online"><span><b>Показывать статус «В сети»</b><small>Разрешить другим видеть, когда ты онлайн</small></span><input class="setting-toggle" id="privacy-online" type="checkbox" checked></label><label class="settings-row setting-toggle-row" for="privacy-last-seen"><span><b>Показывать время посещения</b><small>Разрешить другим видеть «Был недавно»</small></span><input class="setting-toggle" id="privacy-last-seen" type="checkbox" checked></label></div>
         <p class="settings-note">Настройки конфиденциальности сохраняются в аккаунте и действуют на всех устройствах.</p>
-
         <div class="settings-section-title">АККАУНТ</div>
-        <div class="settings-group">
-          <div class="settings-row"><span><b>Управление аккаунтами</b><small>Переключение между аккаунтами</small></span><span class="setting-value">Удерживай «Профиль»</span></div>
-          <div class="settings-row"><span><b>Username</b><small id="settings-username">@—</small></span></div>
-          <div class="settings-row"><span><b>Дата регистрации</b><small id="settings-created-at">—</small></span></div>
-        </div>
-        <div class="settings-section-title">О ПРИЛОЖЕНИИ</div>
-        <div class="settings-group">
-          <div class="settings-row"><span><b>ТММ Messenger</b><small>Ранняя разработка</small></span><span class="setting-value">0.2.0</span></div>
-        </div>
+        <div class="settings-group"><div class="settings-row"><span><b>Управление аккаунтами</b><small>Переключение между аккаунтами</small></span><span class="setting-value">Удерживай «Профиль»</span></div><div class="settings-row"><span><b>Username</b><small id="settings-username">@—</small></span></div><div class="settings-row"><span><b>Дата регистрации</b><small id="settings-created-at">—</small></span></div></div>
+        <div class="settings-section-title">О ПРИЛОЖЕНИИ</div><div class="settings-group"><div class="settings-row"><span><b>ТММ Messenger</b><small>Ранняя разработка</small></span><span class="setting-value">0.2.0</span></div></div>
         <button class="secondary-button sign-out-button" id="sign-out" type="button">Выйти из аккаунта</button>
       </section>
     </main>
-
-    <nav class="bottom-nav" aria-label="Основная навигация">
-      <button class="nav-item selected" data-go="chats"><span class="nav-icon">▤</span><span>Чаты</span></button>
-      <button class="nav-item" data-go="contacts"><span class="nav-icon">♙</span><span>Контакты</span></button>
-      <button class="nav-item" data-go="profile"><span class="nav-icon">◉</span><span>Профиль</span></button>
-    </nav>
+    <nav class="bottom-nav" aria-label="Основная навигация"><button class="nav-item selected" data-go="chats"><span class="nav-icon">▤</span><span>Чаты</span></button><button class="nav-item" data-go="contacts"><span class="nav-icon">♙</span><span>Контакты</span></button><button class="nav-item" data-go="profile"><span class="nav-icon">◉</span><span>Профиль</span></button></nav>
   </div>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1" defer></script>
   <script src="/app.js" defer></script>
