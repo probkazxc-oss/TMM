@@ -986,9 +986,33 @@ async function notifyIncomingMessage(message) {
     if(mod10>=2&&mod10<=4&&(mod100<12||mod100>14))return "новых сообщения";
     return "новых сообщений";
   };
-  const messageText=typeof message.body==="string"?message.body.replace(/[\\s\\u0000-\\u001f]+/g," ").trim():"";
-  const preview=message.message_type==="image"?"Отправил фотографию":(messageText?messageText.slice(0,140):"Новое сообщение");
-  const body=unread>1?`${unread} ${pluralMessages(unread)}`:preview;
+  let body="";
+  if(unread>5){
+    body=`${unread} ${pluralMessages(unread)}`;
+  }else{
+    const {data:recentMessages,error:recentError}=await client.from("messages")
+      .select("id,body,message_type,created_at")
+      .eq("conversation_id",message.conversation_id)
+      .neq("sender_id",user.id)
+      .order("created_at",{ascending:false})
+      .limit(5);
+    if(recentError)console.warn("TMM notification previews failed:",recentError.message);
+    const recent=recentMessages||[];
+    const ids=recent.map(item=>item.id);
+    let readIds=new Set();
+    if(ids.length){
+      const {data:receipts,error:receiptError}=await client.from("message_receipts")
+        .select("message_id").eq("user_id",user.id).in("message_id",ids).not("read_at","is",null);
+      if(receiptError)console.warn("TMM notification receipts failed:",receiptError.message);
+      else readIds=new Set((receipts||[]).map(item=>item.message_id));
+    }
+    const previews=recent.filter(item=>!readIds.has(item.id)).reverse().map(item=>{
+      if(item.message_type==="image")return "Отправил фотографию";
+      const value=typeof item.body==="string"?item.body.replace(/[\\s\\u0000-\\u001f]+/g," ").trim():"";
+      return value?value.slice(0,140):"Новое сообщение";
+    });
+    body=previews.length?previews.join("\\n"):"Новое сообщение";
+  }
   const options={body,tag:"tmm-"+message.conversation_id,renotify:false,data:{url:"/",conversationId:message.conversation_id}};
   try{
     const registration="serviceWorker" in navigator
