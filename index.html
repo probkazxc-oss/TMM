@@ -87,6 +87,12 @@
         <button class="secondary-button sign-out-button" id="sign-out" type="button">Выйти из аккаунта</button>
       </section>
     </main>
+    <div class="person-profile-modal" id="person-profile-modal" hidden>
+      <section class="person-profile-sheet" role="dialog" aria-modal="true" aria-labelledby="person-profile-title">
+        <div class="person-profile-heading"><span id="person-profile-title">Профиль</span><button id="person-profile-close" type="button" aria-label="Закрыть">×</button></div>
+        <div id="person-profile-content"></div>
+      </section>
+    </div>
     <nav class="bottom-nav" aria-label="Основная навигация"><button class="nav-item selected" data-go="chats"><span class="nav-icon">▤</span><span>Чаты</span><span class="nav-unread-badge" id="nav-unread-count" hidden></span></button><button class="nav-item" data-go="contacts"><span class="nav-icon">♙</span><span>Контакты</span></button><button class="nav-item" data-go="profile"><span class="nav-icon">◉</span><span>Профиль</span></button></nav>
   </div>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1" defer></script>
