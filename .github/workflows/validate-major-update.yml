@@ -4,9 +4,6 @@ on:
   push:
     branches:
       - feature/major-update-2026-12-19
-  pull_request:
-    branches:
-      - main
 
 permissions:
   contents: read
