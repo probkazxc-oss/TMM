@@ -518,15 +518,20 @@ async function markIncomingReceipts(messages, markRead = false) {
   const {error} = await sb.from("message_receipts").upsert(rows,{onConflict:"message_id,user_id"});
   if (error) console.warn("TMM receipt update failed:",error.message);
 }
+const chatNotificationSettingsCache=new Map();
 async function loadChatSettings(conversationId) {
   if (!sb || !currentUser || !conversationId) return true;
+  const cacheKey=currentUser.id+":"+conversationId;
+  if(chatNotificationSettingsCache.has(cacheKey)) return chatNotificationSettingsCache.get(cacheKey);
   const {data,error}=await sb.from("conversation_settings")
     .select("notifications_enabled")
     .eq("conversation_id",conversationId)
     .eq("user_id",currentUser.id)
     .maybeSingle();
   if(error) console.warn("TMM chat settings load failed:",error.message);
-  return data?.notifications_enabled ?? true;
+  const enabled=data?.notifications_enabled ?? true;
+  chatNotificationSettingsCache.set(cacheKey,enabled);
+  return enabled;
 }
 async function saveChatNotifications(enabled) {
   if(!sb||!currentUser||!activeConversation)return;
@@ -537,6 +542,7 @@ async function saveChatNotifications(enabled) {
     updated_at:new Date().toISOString()
   },{onConflict:"user_id,conversation_id"});
   if(error) window.alert("Не удалось сохранить настройку уведомлений. Проверь соединение.");
+  else chatNotificationSettingsCache.set(currentUser.id+":"+activeConversation.id,enabled);
 }
 async function notifyIncomingMessage(message) {
   if(!message || message.sender_id===currentUser?.id || !document.hidden) return;
@@ -545,7 +551,7 @@ async function notifyIncomingMessage(message) {
   const {data:peer}=await sb.from("profile_directory")
     .select("display_name,username").eq("id",message.sender_id).maybeSingle();
   const title=peer?.display_name || peer?.username || "Новое сообщение";
-  const body=message.message_type==="image" ? "Отправил фотографию" : (message.body || "Новое сообщение");
+  const body=message.message_type==="image" ? "Отправил фотографию" : "Новое сообщение";
   try { new Notification(title,{body,tag:"tmm-"+message.conversation_id}); } catch {}
 }
 
