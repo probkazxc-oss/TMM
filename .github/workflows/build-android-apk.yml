@@ -14,6 +14,8 @@ on:
       - "package.json"
       - "capacitor.config.json"
       - "scripts/**"
+      - "push.js"
+      - "google-services.json"
       - ".github/workflows/build-android-apk.yml"
 
 permissions:
@@ -31,15 +33,15 @@ jobs:
         with:
           node-version: "22.24.0"
 
-      - name: Create and commit dependency lockfile once
+      - name: Refresh and commit dependency lockfile
         run: |
-          if [ ! -f package-lock.json ]; then
-            npm install --package-lock-only --ignore-scripts
-            test -s package-lock.json
+          npm install --package-lock-only --ignore-scripts
+          test -s package-lock.json
+          if ! git diff --quiet -- package-lock.json; then
             git config user.name "github-actions[bot]"
-            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git config user.email "41898282+users.noreply.github.com"
             git add package-lock.json
-            git commit -m "Add reproducible npm dependency lockfile"
+            git commit -m "Update Android push dependencies lockfile"
             git push origin "HEAD:${GITHUB_REF_NAME}"
           fi
 
@@ -54,6 +56,12 @@ jobs:
 
       - name: Sync Capacitor
         run: npx cap sync android
+
+      - name: Add Firebase Android configuration
+        run: |
+          test -s google-services.json
+          mkdir -p android/app
+          cp google-services.json android/app/google-services.json
 
       - name: Disable native WebView long-press selection
         run: |
