@@ -105,7 +105,8 @@
         </div>
         <div class="chat-settings-panel" id="chat-settings-panel" hidden>
           <label><input type="checkbox" id="chat-notifications-enabled" checked> Уведомления этого чата</label>
-          <small>Настройка действует только для этого диалога.</small>
+          <button class="enable-notifications-button" id="enable-notifications" type="button">Разрешить системные уведомления</button>
+          <small>Настройка действует только для этого диалога. Для push-уведомлений при полностью закрытом приложении потребуется подключить Firebase.</small>
         </div>
         <div id="message-list" class="message-list" aria-live="polite"></div>
         <form id="message-form" class="message-composer">
