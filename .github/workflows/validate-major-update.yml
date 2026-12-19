@@ -1,0 +1,88 @@
+name: Validate TMM major update
+
+on:
+  push:
+    branches:
+      - feature/major-update-2026-12-19
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  validate-web:
+    runs-on: ubuntu-latest
+    env:
+      ANDROID_HOME: /usr/local/lib/android/sdk
+      ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
+    steps:
+      - name: Configure SHA-256 git object format
+        run: git config --global init.defaultObjectFormat sha256
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: feature/major-update-2026-12-19
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install dependencies
+        run: npm ci
+      - name: Check JavaScript syntax
+        run: node --check app.js
+      - name: Build web assets
+        run: npm run build
+      - name: Verify web output
+        run: test -s www/index.html && test -s www/app.js && test -s www/styles.css
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - name: Verify preinstalled Android SDK
+        run: |
+          test -d "$ANDROID_HOME/platform-tools"
+          ls -1 "$ANDROID_HOME/platforms"
+          ls -1 "$ANDROID_HOME/build-tools"
+      - name: Prepare Android project
+        run: npm run android:prepare
+      - name: Restore stable Android debug signing key
+        uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: tmm-android-debug-keystore-v1
+
+      - name: Ensure Android debug signing key exists
+        run: |
+          mkdir -p "$HOME/.android"
+          if [ ! -f "$HOME/.android/debug.keystore" ]; then
+            keytool -genkeypair -v \
+              -keystore "$HOME/.android/debug.keystore" \
+              -storepass android \
+              -alias androiddebugkey \
+              -keypass android \
+              -dname "CN=Android Debug,O=Android,C=US" \
+              -keyalg RSA -keysize 2048 -validity 10000
+          fi
+
+      - name: Build installable Android APK
+        working-directory: android
+        run: ./gradlew assembleDebug
+
+      - name: Verify APK signature
+        run: |
+          APK="android/app/build/outputs/apk/debug/app-debug.apk"
+          test -s "$APK"
+          BUILD_TOOLS="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n1)"
+          "$BUILD_TOOLS/apksigner" verify --verbose "$APK"
+
+      - name: Upload installable APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: TMM-Android-APK
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14

@@ -122,6 +122,7 @@ async function enterApp(user) {
   showScreen("chats");renderAccountManager();
   await updatePresence();
   await refreshChats();
+  await setupInboxRealtime();
   flushPendingMessages();
 }
 
@@ -205,7 +206,11 @@ authForm.addEventListener("submit", async event => {
       if(data.session){
         presencePaused=true;
         if(currentUser){const released=await releasePresence(currentUser,sb);if(!released)throw new Error("Не удалось подтвердить выход с предыдущего аккаунта. Проверь соединение и повтори переключение.");}
-        if(messageChannel&&sb)await sb.removeChannel(messageChannel);
+        if(inboxChannel&&sb)await sb.removeChannel(inboxChannel);
+        inboxChannel=null;
+        if(inboxChannel&&sb)await sb.removeChannel(inboxChannel);
+      inboxChannel=null;
+      if(messageChannel&&sb)await sb.removeChannel(messageChannel);
         messageChannel=null;activeConversation=null;activePeer=null;loadedMessages=new Map();
         sb=targetClient;activeSlot=pendingSlot;addingAccount=false;presencePaused=false;
         await enterApp(data.user);
@@ -235,6 +240,8 @@ authForm.addEventListener("submit", async event => {
       if(error)throw error;
       presencePaused=true;
       if(currentUser){const released=await releasePresence(currentUser,sb);if(!released)throw new Error("Не удалось подтвердить выход с предыдущего аккаунта. Проверь соединение и повтори переключение.");}
+      if(inboxChannel&&sb)await sb.removeChannel(inboxChannel);
+      inboxChannel=null;
       if(messageChannel&&sb)await sb.removeChannel(messageChannel);
       messageChannel=null;activeConversation=null;activePeer=null;loadedMessages=new Map();
       sb=targetClient;activeSlot=pendingSlot;addingAccount=false;presencePaused=false;
@@ -348,6 +355,8 @@ document.getElementById("sign-out").addEventListener("click",async()=>{
   if(sb)await sb.auth.signOut();
   const records=readAccountRecords();delete records[leavingSlot];writeAccountRecords(records);
   currentUser=null;currentProfile=null;
+  if(inboxChannel&&sb)await sb.removeChannel(inboxChannel);
+  inboxChannel=null;
   if(messageChannel&&sb)await sb.removeChannel(messageChannel);
   messageChannel=null;activeConversation=null;
   const remaining=[];
@@ -367,6 +376,7 @@ const messageInput = document.getElementById("message-input");
 let activeConversation = null;
 let activePeer = null;
 let messageChannel = null;
+let inboxChannel = null;
 let contactSearchTimer = null;
 let chatRefreshTimer = null;
 let loadedMessages = new Map();
@@ -459,6 +469,12 @@ function saveQueuedMessages(items) {
   if (!currentUser) return;
   try { localStorage.setItem("tmm-pending-" + currentUser.id, JSON.stringify(items)); } catch {}
 }
+function receiptLabel(receipt) {
+  if (!receipt) return "✓";
+  if (receipt.read_at) return "✓✓ Прочитано";
+  if (receipt.delivered_at) return "✓✓ Доставлено";
+  return "✓ Отправлено";
+}
 function addMessageToView(message) {
   if (!messageList || !message) return;
   const id = message.id || message.client_message_id;
@@ -472,17 +488,124 @@ function addMessageToView(message) {
   row._tmmMessage = message;
   const bubble = document.createElement("div");
   bubble.className = "message-bubble";
-  const body = document.createElement("div");
-  body.className = "message-body";
-  body.textContent = message.body || "";
+  if (message.message_type === "image" && message.attachment?.storage_path) {
+    const image = document.createElement("img");
+    image.className = "message-image";
+    image.alt = message.attachment.file_name || "Фотография";
+    image.loading = "lazy";
+    image.src = "";
+    bubble.append(image);
+    sb.storage.from("chat-attachments").createSignedUrl(message.attachment.storage_path, 3600)
+      .then(({data,error}) => { if (!error && data?.signedUrl && image.isConnected) image.src = data.signedUrl; })
+      .catch(() => {});
+  }
+  if (message.body) {
+    const body = document.createElement("div");
+    body.className = "message-body";
+    body.textContent = message.body;
+    bubble.append(body);
+  }
   const meta = document.createElement("div");
   meta.className = "message-meta";
-  meta.textContent = timeLabel(message.created_at) + (message.pending ? " · отправляется" : "");
-  bubble.append(body,meta);
+  meta.textContent = timeLabel(message.created_at) + (message.pending ? " · отправляется" : own ? " · " + receiptLabel(message.receipt) : "");
+  bubble.append(meta);
   row.append(bubble);
   messageList.append(row);
   messageList.scrollTop = messageList.scrollHeight;
 }
+async function markIncomingReceipts(messages, markRead = false) {
+  if (!sb || !currentUser || !messages?.length) return;
+  const incoming = messages.filter(message => message?.id && message.sender_id !== currentUser.id);
+  if (!incoming.length) return;
+  const ids=incoming.map(message=>message.id);
+  const {data:existing}=await sb.from("message_receipts")
+    .select("message_id,delivered_at,read_at")
+    .eq("user_id",currentUser.id).in("message_id",ids);
+  const existingMap=new Map((existing||[]).map(item=>[item.message_id,item]));
+  const now = new Date().toISOString();
+  const rows = incoming.map(message => {
+    const previous=existingMap.get(message.id);
+    return {
+      message_id: message.id,
+      conversation_id: message.conversation_id,
+      user_id: currentUser.id,
+      delivered_at: previous?.delivered_at || now,
+      read_at: markRead ? (previous?.read_at || now) : previous?.read_at || null
+    };
+  });
+  const {error} = await sb.from("message_receipts").upsert(rows,{onConflict:"message_id,user_id"});
+  if (error) console.warn("TMM receipt update failed:",error.message);
+}
+const chatNotificationSettingsCache=new Map();
+async function loadChatSettings(conversationId) {
+  if (!sb || !currentUser || !conversationId) return true;
+  const cacheKey=currentUser.id+":"+conversationId;
+  if(chatNotificationSettingsCache.has(cacheKey)) return chatNotificationSettingsCache.get(cacheKey);
+  const {data,error}=await sb.from("conversation_settings")
+    .select("notifications_enabled")
+    .eq("conversation_id",conversationId)
+    .eq("user_id",currentUser.id)
+    .maybeSingle();
+  if(error) console.warn("TMM chat settings load failed:",error.message);
+  const enabled=data?.notifications_enabled ?? true;
+  chatNotificationSettingsCache.set(cacheKey,enabled);
+  return enabled;
+}
+async function saveChatNotifications(enabled) {
+  if(!sb||!currentUser||!activeConversation)return;
+  const {error}=await sb.from("conversation_settings").upsert({
+    conversation_id:activeConversation.id,
+    user_id:currentUser.id,
+    notifications_enabled:enabled,
+    updated_at:new Date().toISOString()
+  },{onConflict:"user_id,conversation_id"});
+  if(error) window.alert("Не удалось сохранить настройку уведомлений. Проверь соединение.");
+  else chatNotificationSettingsCache.set(currentUser.id+":"+activeConversation.id,enabled);
+}
+async function notifyIncomingMessage(message) {
+  if(!message || message.sender_id===currentUser?.id) return;
+  const viewingConversation=activeConversation?.id===message.conversation_id
+    && document.querySelector(".conversation-screen")?.classList.contains("active")
+    && !document.hidden;
+  if(viewingConversation)return;
+  const enabled=await loadChatSettings(message.conversation_id);
+  if(!enabled || !("Notification" in window) || Notification.permission!=="granted") return;
+  const {data:peer}=await sb.from("profile_directory")
+    .select("display_name,username").eq("id",message.sender_id).maybeSingle();
+  const title=peer?.display_name || peer?.username || "Новое сообщение";
+  const body=message.message_type==="image" ? "Отправил фотографию" : "Новое сообщение";
+  const options={body,tag:"tmm-"+message.conversation_id,data:{url:"/"}};
+  try{
+    const registration="serviceWorker" in navigator
+      ? await navigator.serviceWorker.getRegistration().catch(()=>null)
+      : null;
+    if(registration?.showNotification) await registration.showNotification(title,options);
+    else new Notification(title,options);
+  }catch{
+    try{new Notification(title,options)}catch{}
+  }
+}
+async function setupInboxRealtime() {
+  if(!sb||!currentUser)return;
+  const client=sb,user=currentUser;
+  if(inboxChannel) await client.removeChannel(inboxChannel);
+  inboxChannel=client.channel("tmm-inbox-"+user.id)
+    .on("postgres_changes",{
+      event:"INSERT",schema:"public",table:"messages",
+      filter:"sender_id=neq."+user.id
+    },async payload=>{
+      if(sb!==client||currentUser?.id!==user.id)return;
+      const isOpen=activeConversation?.id===payload.new.conversation_id
+        && document.querySelector(".conversation-screen")?.classList.contains("active")
+        && document.visibilityState==="visible";
+      await markIncomingReceipts([payload.new],isOpen);
+      if(!isOpen){
+        await notifyIncomingMessage(payload.new);
+        refreshChats();
+      }
+    }).subscribe();
+}
+
 function renderContactResults(profiles) {
   if (!profiles.length) {
     contactResults.innerHTML = '<div class="empty-state compact"><div class="empty-icon">⌕</div><h2>Никого не нашли</h2><p>Проверь username. Можно искать по началу ника.</p></div>';
@@ -583,7 +706,7 @@ async function refreshChats() {
     const last=lastMap.get(c.id);
     return `<button class="chat-row" type="button" data-open-chat="${c.id}" data-peer-id="${peerId}">
       <span class="avatar person-avatar">${escapeHTML(initials(peer))}</span>
-      <span class="chat-row-main"><b>${escapeHTML(peer.display_name||peer.username)}</b><small>${escapeHTML(last?.body || "Начните общение")}</small></span>
+      <span class="chat-row-main"><b>${escapeHTML(peer.display_name||peer.username)}</b><small>${escapeHTML(last?.message_type==="image" ? "📷 Фотография" : (last?.body || "Начните общение"))}</small></span>
       <span class="chat-row-meta"><small>${escapeHTML(peer.status||"Не в сети")}</small><time>${escapeHTML(timeLabel(last?.created_at))}</time></span>
     </button>`;
   }).join("");
@@ -634,17 +757,74 @@ async function openConversation(conversation,peer,skipQueueRetry=false) {
   messageList.innerHTML="";
   clearMessageSelection();
   showScreen("conversation");
+  const settingsPanel=document.getElementById("chat-settings-panel");
+  const notificationsToggle=document.getElementById("chat-notifications-enabled");
+  if(settingsPanel) settingsPanel.hidden=true;
+  if(notificationsToggle) notificationsToggle.checked=await loadChatSettings(conversation.id);
   const {data,error}=await sb.from("messages")
     .select("id,client_message_id,conversation_id,sender_id,body,message_type,created_at")
     .eq("conversation_id",conversation.id).order("created_at",{ascending:true}).limit(50);
   if(error){messageList.innerHTML='<p class="inline-error">Не удалось загрузить сообщения.</p>';return;}
-  (data||[]).forEach(addMessageToView);
+  const messages=data||[];
+  const ids=messages.filter(m=>m.message_type==="image").map(m=>m.id);
+  let attachmentMap=new Map();
+  let receiptMap=new Map();
+  if(ids.length){
+    const {data:attachments}=await sb.from("message_attachments")
+      .select("message_id,storage_path,file_name,mime_type,byte_size")
+      .in("message_id",ids);
+    attachmentMap=new Map((attachments||[]).map(item=>[item.message_id,item]));
+  }
+  const ownIds=messages.filter(m=>m.sender_id===currentUser.id).map(m=>m.id);
+  if(ownIds.length){
+    const {data:receipts}=await sb.from("message_receipts")
+      .select("message_id,delivered_at,read_at")
+      .in("message_id",ownIds).eq("user_id",peer.id);
+    receiptMap=new Map((receipts||[]).map(item=>[item.message_id,item]));
+  }
+  messages.forEach(message=>addMessageToView({
+    ...message,
+    attachment:attachmentMap.get(message.id),
+    receipt:receiptMap.get(message.id)
+  }));
+  await markIncomingReceipts(messages,true);
   queuedMessages().filter(m=>m.conversation_id===conversation.id).forEach(m=>addMessageToView({...m,pending:true}));
   if(messageChannel) await sb.removeChannel(messageChannel);
   messageChannel=sb.channel("tmm-chat-"+conversation.id)
-    .on("postgres_changes",{event:"INSERT",schema:"public",table:"messages",filter:"conversation_id=eq."+conversation.id},payload=>{
-      addMessageToView(payload.new);
+    .on("postgres_changes",{event:"INSERT",schema:"public",table:"messages",filter:"conversation_id=eq."+conversation.id},async payload=>{
+      const message=payload.new;
+      if(message.message_type==="image"){
+        let attachment=null;
+        for(let attempt=0;attempt<4&&!attachment;attempt++){
+          if(attempt) await new Promise(resolve=>window.setTimeout(resolve,180));
+          const result=await sb.from("message_attachments")
+            .select("message_id,storage_path,file_name,mime_type,byte_size")
+            .eq("message_id",message.id).maybeSingle();
+          attachment=result.data||null;
+        }
+        addMessageToView({...message,attachment});
+      }else addMessageToView(message);
       refreshChats();
+    })
+    .on("postgres_changes",{event:"INSERT",schema:"public",table:"message_receipts",filter:"conversation_id=eq."+conversation.id},payload=>{
+      const receipt=payload.new;
+      if(receipt.user_id!==currentUser?.id){
+        const row=messageList.querySelector(`[data-message-id="${receipt.message_id}"]`);
+        if(row){
+          const meta=row.querySelector(".message-meta");
+          if(meta)meta.textContent=timeLabel(row._tmmMessage?.created_at)+" · "+receiptLabel(receipt);
+        }
+      }
+    })
+    .on("postgres_changes",{event:"UPDATE",schema:"public",table:"message_receipts",filter:"conversation_id=eq."+conversation.id},payload=>{
+      const receipt=payload.new;
+      if(receipt.user_id!==currentUser?.id){
+        const row=messageList.querySelector(`[data-message-id="${receipt.message_id}"]`);
+        if(row){
+          const meta=row.querySelector(".message-meta");
+          if(meta)meta.textContent=timeLabel(row._tmmMessage?.created_at)+" · "+receiptLabel(receipt);
+        }
+      }
     })
     .on("postgres_changes",{event:"DELETE",schema:"public",table:"messages",filter:"conversation_id=eq."+conversation.id},payload=>{
       const deletedId=payload.old?.id;
@@ -659,6 +839,82 @@ async function openConversation(conversation,peer,skipQueueRetry=false) {
   if(!skipQueueRetry)await flushPendingMessages();
 }
 document.getElementById("back-to-chats")?.addEventListener("click",()=>showScreen("chats"));
+document.getElementById("chat-settings")?.addEventListener("click",()=>{
+  const panel=document.getElementById("chat-settings-panel");
+  if(panel)panel.hidden=!panel.hidden;
+});
+document.getElementById("chat-notifications-enabled")?.addEventListener("change",async event=>{
+  if(event.target.checked && "Notification" in window && Notification.permission==="default"){
+    try { await Notification.requestPermission(); } catch {}
+  }
+  await saveChatNotifications(event.target.checked);
+});
+document.getElementById("enable-notifications")?.addEventListener("click",async()=>{
+  if(!("Notification" in window)){
+    window.alert("Системные уведомления недоступны в этом режиме приложения. Для Android push нужно подключить Firebase Cloud Messaging.");
+    return;
+  }
+  try{
+    const permission=await Notification.requestPermission();
+    window.alert(permission==="granted"?"Системные уведомления разрешены.":"Разрешение на уведомления не выдано.");
+  }catch{
+    window.alert("Не удалось запросить разрешение на уведомления.");
+  }
+});
+const photoInput=document.getElementById("photo-input");
+document.getElementById("attach-photo")?.addEventListener("click",()=>photoInput?.click());
+async function preparePhoto(file){
+  if(!file.type.startsWith("image/")) throw new Error("Можно отправлять только изображения.");
+  if(file.size>20*1024*1024) throw new Error("Фотография слишком большая. Максимум 20 МБ.");
+  if(!("createImageBitmap" in window)) return file;
+  try{
+    const bitmap=await createImageBitmap(file);
+    const scale=Math.min(1,1600/Math.max(bitmap.width,bitmap.height));
+    const canvas=document.createElement("canvas");
+    canvas.width=Math.max(1,Math.round(bitmap.width*scale));
+    canvas.height=Math.max(1,Math.round(bitmap.height*scale));
+    const context=canvas.getContext("2d");
+    context.drawImage(bitmap,0,0,canvas.width,canvas.height);
+    bitmap.close?.();
+    const blob=await new Promise(resolve=>canvas.toBlob(resolve,"image/jpeg",0.82));
+    return blob||file;
+  }catch{return file;}
+}
+photoInput?.addEventListener("change",async()=>{
+  const file=photoInput.files?.[0];
+  photoInput.value="";
+  if(!file||!activeConversation||!currentUser)return;
+  const button=document.getElementById("attach-photo");
+  button.disabled=true;
+  try{
+    const prepared=await preparePhoto(file);
+    const extension=prepared.type==="image/png"?"png":"jpg";
+    const path=activeConversation.id+"/"+currentUser.id+"/"+crypto.randomUUID()+"."+extension;
+    const {error:uploadError}=await sb.storage.from("chat-attachments").upload(path,prepared,{
+      contentType:prepared.type||"image/jpeg",upsert:false
+    });
+    if(uploadError)throw uploadError;
+    const pending={client_message_id:crypto.randomUUID(),conversation_id:activeConversation.id,sender_id:currentUser.id,body:null,message_type:"image",created_at:new Date().toISOString()};
+    const {data:message,error:messageError}=await sb.from("messages").insert(pending).select().single();
+    if(messageError){
+      await sb.storage.from("chat-attachments").remove([path]);
+      throw messageError;
+    }
+    const {data:attachment,error:attachmentError}=await sb.from("message_attachments").insert({
+      message_id:message.id,conversation_id:activeConversation.id,uploader_id:currentUser.id,
+      storage_path:path,file_name:file.name||"photo.jpg",mime_type:prepared.type||file.type,byte_size:prepared.size||file.size
+    }).select().single();
+    if(attachmentError){
+      await sb.from("messages").delete().eq("id",message.id);
+      await sb.storage.from("chat-attachments").remove([path]);
+      throw attachmentError;
+    }
+    addMessageToView({...message,attachment});
+    refreshChats();
+  }catch(error){
+    window.alert(error?.message||"Не удалось отправить фотографию.");
+  }finally{button.disabled=false;}
+});
 messageForm?.addEventListener("submit",async event=>{
   event.preventDefault();
   if(!activeConversation||!currentUser)return;
@@ -726,6 +982,8 @@ async function activateAccount(slot){
   if(slot===activeSlot)return;
   presencePaused=true;
   if(currentUser){const released=await releasePresence(currentUser,sb);if(!released){presencePaused=false;accountOverlay.hidden=false;window.alert("Не удалось подтвердить выход с текущего аккаунта. Проверь интернет и попробуй ещё раз.");return;}}
+  if(inboxChannel&&sb)await sb.removeChannel(inboxChannel);
+  inboxChannel=null;
   if(messageChannel&&sb)await sb.removeChannel(messageChannel);
   messageChannel=null;activeConversation=null;activePeer=null;loadedMessages=new Map();
   sb=accountClients[slot];activeSlot=slot;pendingSlot=slot;
