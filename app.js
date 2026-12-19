@@ -353,6 +353,15 @@ function addMessageToView(message) {
   meta.className = "message-meta";
   meta.textContent = timeLabel(message.created_at) + (message.pending ? " · отправляется" : "");
   bubble.append(body,meta);
+  if(own){
+    const remove=document.createElement("button");
+    remove.type="button";
+    remove.className="message-delete";
+    remove.textContent="Удалить";
+    remove.setAttribute("aria-label","Удалить сообщение");
+    remove.addEventListener("click",()=>deleteMessage(message,row,remove));
+    bubble.append(remove);
+  }
   row.append(bubble);
   messageList.append(row);
   messageList.scrollTop = messageList.scrollHeight;
@@ -469,6 +478,35 @@ async function refreshChats() {
     });
   });
 }
+async function deleteMessage(message,row,button){
+  if(!currentUser||!message||!row)return;
+  if(button)button.disabled=true;
+  const clientId=message.client_message_id||"";
+  const queue=queuedMessages();
+  const queued=clientId&&queue.some(item=>item.client_message_id===clientId);
+  if(queued){
+    saveQueuedMessages(queue.filter(item=>item.client_message_id!==clientId));
+    if(navigator.onLine){
+      const {error}=await sb.from("messages").delete().eq("sender_id",currentUser.id).eq("client_message_id",clientId);
+      if(error){if(button)button.disabled=false;const meta=row.querySelector(".message-meta");if(meta)meta.textContent="Не удалось удалить";return;}
+    }
+    row.remove();
+    if(clientId)loadedMessages.delete(clientId);
+    refreshChats();
+    return;
+  }
+  const base=sb.from("messages").delete().eq("sender_id",currentUser.id);
+  const result=message.id?await base.eq("id",message.id):clientId?await base.eq("client_message_id",clientId):{error:new Error("Не удалось определить сообщение")};
+  if(result.error){
+    if(button)button.disabled=false;
+    const meta=row.querySelector(".message-meta");if(meta)meta.textContent="Не удалось удалить";
+    return;
+  }
+  row.remove();
+  if(message.id)loadedMessages.delete(message.id);
+  if(clientId)loadedMessages.delete(clientId);
+  refreshChats();
+}
 async function openConversation(conversation,peer,skipQueueRetry=false) {
   activeConversation=conversation;
   activePeer=peer;
@@ -488,6 +526,14 @@ async function openConversation(conversation,peer,skipQueueRetry=false) {
   messageChannel=sb.channel("tmm-chat-"+conversation.id)
     .on("postgres_changes",{event:"INSERT",schema:"public",table:"messages",filter:"conversation_id=eq."+conversation.id},payload=>{
       addMessageToView(payload.new);
+      refreshChats();
+    })
+    .on("postgres_changes",{event:"DELETE",schema:"public",table:"messages",filter:"conversation_id=eq."+conversation.id},payload=>{
+      const deletedId=payload.old?.id;
+      if(deletedId){
+        messageList.querySelector(`[data-message-id="${deletedId}"]`)?.remove();
+        loadedMessages.delete(deletedId);
+      }
       refreshChats();
     }).subscribe();
   messageInput.focus();
