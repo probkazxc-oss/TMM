@@ -1,7 +1,9 @@
 -- Keep profile presence accurate when a client stops sending heartbeats.
 -- The directory exposes the last-seen timestamp so clients can refresh cached
 -- conversation status without guessing from stale display strings.
-create or replace view public.profile_directory as
+create or replace view public.profile_directory
+with (security_invoker = true)
+as
 select
   id,
   username,
