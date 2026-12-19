@@ -350,7 +350,8 @@ body[data-wallpaper]:not([data-wallpaper="none"]) select {
 .person-profile-details b{font-size:12px;text-align:right;overflow-wrap:anywhere}
 .person-profile-message{width:100%}
 .person-profile-trigger{display:inline-flex;align-items:center;cursor:pointer}
-.person-profile-trigger:focus-visible,[data-view-profile]:focus-visible{outline:2px solid var(--accent);outline-offset:3px;border-radius:10px}
+.person-profile-trigger:focus-visible{outline:2px solid var(--accent);outline-offset:3px;border-radius:10px}
+#conversation-avatar:focus,#conversation-avatar:focus-visible,#conversation-name:focus,#conversation-name:focus-visible{outline:none;box-shadow:none;-webkit-tap-highlight-color:transparent}
 .person-info[data-view-profile]{cursor:pointer}
 body[data-wallpaper]:not([data-wallpaper="none"]) .person-profile-sheet{background:var(--panel)}
 body[data-wallpaper]:not([data-wallpaper="none"]) .person-profile-details{background:var(--panel-2)}
