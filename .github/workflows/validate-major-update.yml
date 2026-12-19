@@ -103,6 +103,23 @@ jobs:
               -keyalg RSA -keysize 2048 -validity 10000
           fi
 
+      - name: Diagnose Android signing identity
+        run: |
+          echo "HOME=$HOME"
+          echo "Java user.home:"
+          jshell <<'EOF'
+          System.out.println(System.getProperty("user.home"));
+          /exit
+          EOF
+          test -s "$HOME/.android/debug.keystore"
+          echo "Cached keystore file SHA-256:"
+          sha256sum "$HOME/.android/debug.keystore"
+          echo "Cached keystore certificate:"
+          keytool -list -v -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey | grep -E "SHA256:|SHA1:|Owner:|Issuer:"
+      - name: Report Gradle debug signing configuration
+        working-directory: android
+        run: ./gradlew :app:signingReport
+
       - name: Build installable Android APK
         working-directory: android
         run: ./gradlew assembleDebug
@@ -113,6 +130,8 @@ jobs:
           test -s "$APK"
           BUILD_TOOLS="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n1)"
           "$BUILD_TOOLS/apksigner" verify --verbose "$APK"
+          echo "APK signer certificate:"
+          "$BUILD_TOOLS/apksigner" verify --print-certs "$APK"
 
       - name: Upload installable APK
         uses: actions/upload-artifact@v4
