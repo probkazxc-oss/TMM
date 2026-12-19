@@ -1,6 +1,13 @@
 const SUPABASE_URL = "https://wojharzjgqqafxbgjxpu.supabase.co";
 const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_qFgCeJa6Gs9Rar--j3vXng_QUCgi6MG";
-const sb = window.supabase?.createClient ? window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY) : null;
+const ACCOUNT_LIMIT=3,ACCOUNT_RECORDS_KEY="tmm-account-records-v1",ACTIVE_ACCOUNT_KEY="tmm-active-account-v1";
+const createAuthClient=storageKey=>window.supabase?.createClient?window.supabase.createClient(SUPABASE_URL,SUPABASE_PUBLISHABLE_KEY,{auth:{storageKey,persistSession:true,autoRefreshToken:true}}):null;
+const accountClients=[createAuthClient("sb-wojharzjgqqafxbgjxpu-auth-token"),createAuthClient("tmm-auth-account-2"),createAuthClient("tmm-auth-account-3")];
+let sb=accountClients[0],activeSlot=0,pendingSlot=0,addingAccount=false;
+function readAccountRecords(){try{return JSON.parse(localStorage.getItem(ACCOUNT_RECORDS_KEY)||"{}")}catch{return {}}}
+function writeAccountRecords(records){try{localStorage.setItem(ACCOUNT_RECORDS_KEY,JSON.stringify(records))}catch{}}
+function saveAccountRecord(slot,user,profile){const records=readAccountRecords();records[slot]={userId:user.id,username:profile.username,displayName:profile.display_name||profile.username};writeAccountRecords(records);try{localStorage.setItem(ACTIVE_ACCOUNT_KEY,String(slot))}catch{}}
+function accountInitial(record){return(record.displayName||record.username||"Т").slice(0,1).toUpperCase()}
 
 const screens = [...document.querySelectorAll("[data-screen]")];
 const navItems = [...document.querySelectorAll(".nav-item")];
@@ -96,12 +103,14 @@ async function enterApp(user) {
     return;
   }
 
-  currentProfile = data;
-  const profileCard = document.querySelector(".profile-card");
+  currentProfile=data;
+  saveAccountRecord(activeSlot,user,data);
+  const profileCard=document.querySelector(".profile-card");
   profileCard.querySelector("h2").textContent = data.display_name;
   profileCard.querySelector(".muted").textContent = "@" + data.username;
-  profileCard.querySelector(".avatar").textContent = (data.display_name || data.username || "Т").slice(0, 1).toUpperCase();
-  showScreen("chats");
+  profileCard.querySelector(".avatar").textContent=(data.display_name||data.username||"Т").slice(0,1).toUpperCase();
+  profileCard.setAttribute("aria-label","Открыть список аккаунтов");
+  showScreen("chats");renderAccountManager();
   await updatePresence();
   await refreshChats();
   flushPendingMessages();
@@ -146,16 +155,16 @@ authForm.addEventListener("submit", async event => {
       if (!email) throw new Error("Укажи электронную почту.");
       if (displayName.length > 32) throw new Error("Имя должно быть не длиннее 32 символов.");
 
-      const { data, error } = await sb.auth.signUp({
+      const targetClient=accountClients[pendingSlot];
+      const { data, error } = await targetClient.auth.signUp({
         email,
         password,
         options: { data: { username: username.toLowerCase(), display_name: displayName } }
       });
       if (error) throw error;
 
-      if (data.session) {
-        await enterApp(data.user);
-      } else {
+      if(data.session){sb=targetClient;activeSlot=pendingSlot;addingAccount=false;await enterApp(data.user);}
+      else{
         formMessage.textContent = "Аккаунт создан. Проверь почту и подтверди адрес, затем войди по username.";
       }
     } else {
@@ -170,12 +179,16 @@ authForm.addEventListener("submit", async event => {
       const result = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(result.error || "Не удалось войти.");
 
-      const { data, error } = await sb.auth.setSession({
+      const targetClient=accountClients[pendingSlot];
+      const { data, error } = await targetClient.auth.setSession({
         access_token: result.access_token,
         refresh_token: result.refresh_token
       });
-      if (error) throw error;
-      await enterApp(data.user || data.session.user);
+      if(error)throw error;
+      sb=targetClient;activeSlot=pendingSlot;addingAccount=false;
+      await enterApp(data.user||data.session.user);
+      const cancelAdd=document.getElementById("cancel-add-account");if(cancelAdd)cancelAdd.hidden=true;
+      document.querySelectorAll("[data-auth-mode]").forEach(tab=>tab.hidden=false);
     }
   } catch (error) {
     const message = error?.message || "Что-то пошло не так. Попробуй ещё раз.";
@@ -251,9 +264,10 @@ document.getElementById("update-password").addEventListener("click", async () =>
   formMessage.textContent = "Пароль обновлён. Теперь войди с новым паролем.";
 });
 
-if (sb) {
-  sb.auth.onAuthStateChange(event => {
-    if (event === "PASSWORD_RECOVERY") {
+accountClients.forEach((client,slot)=>{
+  if(!client)return;
+  client.auth.onAuthStateChange(event=>{
+    if(slot===activeSlot&&event==="PASSWORD_RECOVERY"){
       showAuthScreen();
       recoveryPanel.hidden = true;
       recoveryComplete.hidden = false;
@@ -261,14 +275,18 @@ if (sb) {
       document.getElementById("new-password").focus();
     }
   });
-}
+});
 
-document.getElementById("sign-out").addEventListener("click", async () => {
-  if (sb) await sb.auth.signOut();
-  currentUser = null;
-  currentProfile = null;
-  setAuthMode("login");
-  showAuthScreen();
+document.getElementById("sign-out").addEventListener("click",async()=>{
+  const leavingSlot=activeSlot;if(sb)await sb.auth.signOut();
+  const records=readAccountRecords();delete records[leavingSlot];writeAccountRecords(records);
+  currentUser=null;currentProfile=null;
+  if(messageChannel&&sb)await sb.removeChannel(messageChannel);
+  messageChannel=null;activeConversation=null;
+  const remaining=[];
+  for(let i=0;i<ACCOUNT_LIMIT;i++){const result=await accountClients[i].auth.getSession();if(result.data.session?.user)remaining.push(i)}
+  if(remaining.length)await activateAccount(remaining[0]);
+  else{activeSlot=0;pendingSlot=0;sb=accountClients[0];setAuthMode("login");showAuthScreen()}
 });
 
 
@@ -521,17 +539,23 @@ document.addEventListener("visibilitychange", updatePresence);
 updateConnection();
 window.setInterval(updatePresence, 60000);
 
-async function restoreSession() {
-  if (!sb) {
-    showAuthScreen();
-    return;
-  }
-  const { data, error } = await sb.auth.getSession();
-  if (!error && data.session?.user) {
-    await enterApp(data.session.user);
-  } else {
-    showAuthScreen();
-  }
+async function activateAccount(slot){
+  if(slot<0||slot>=ACCOUNT_LIMIT||!accountClients[slot])return;
+  if(messageChannel&&sb)await sb.removeChannel(messageChannel);
+  messageChannel=null;activeConversation=null;activePeer=null;loadedMessages=new Map();
+  sb=accountClients[slot];activeSlot=slot;pendingSlot=slot;
+  try{localStorage.setItem(ACTIVE_ACCOUNT_KEY,String(slot))}catch{}
+  const {data,error}=await sb.auth.getSession();if(error||!data.session?.user)return;
+  await enterApp(data.session.user);renderAccountManager();
+}
+async function restoreSession(){
+  if(!accountClients[0]){showAuthScreen();return}
+  const sessions=await Promise.all(accountClients.map(client=>client.auth.getSession()));
+  const available=sessions.map((result,slot)=>result.data.session?.user?slot:-1).filter(slot=>slot>=0);
+  if(!available.length){pendingSlot=0;sb=accountClients[0];showAuthScreen();return}
+  const preferred=Number(localStorage.getItem(ACTIVE_ACCOUNT_KEY));
+  const slot=available.includes(preferred)?preferred:available[0];
+  sb=accountClients[slot];activeSlot=slot;pendingSlot=slot;await enterApp(sessions[slot].data.session.user);
 }
 restoreSession();
 
@@ -540,3 +564,68 @@ if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
     navigator.serviceWorker.register("/sw.js").catch(() => {});
   });
 }
+
+/* Multi-account switcher */
+const accountStyle=document.createElement("style");
+accountStyle.textContent=[
+".profile-card{cursor:pointer;touch-action:pan-y}",
+".account-overlay{position:fixed;inset:0;z-index:1000;background:rgba(0,0,0,.68);display:flex;align-items:flex-end;justify-content:center;padding:16px}",
+".account-sheet{width:min(100%,480px);max-height:78vh;overflow:auto;background:#1b1920;border:1px solid #393440;border-radius:22px;padding:20px;color:#f7f4fb;box-shadow:0 18px 60px #0009}",
+".account-sheet-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px}",
+".account-sheet-head h2{font-size:19px;margin:0}",
+".account-close{border:0;background:#302c36;color:#fff;border-radius:12px;width:36px;height:36px;font-size:22px}",
+".account-option{width:100%;display:flex;align-items:center;gap:12px;padding:12px;margin:7px 0;border:1px solid #393440;border-radius:15px;background:#24212a;color:#fff;text-align:left}",
+".account-option.active{border-color:#9a78e8;background:#30263f}",
+".account-option .avatar{width:44px;height:44px;flex:0 0 44px;border-radius:14px}",
+".account-option-info{flex:1;min-width:0}.account-option-info b,.account-option-info small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.account-option-info small{color:#aaa2b4;margin-top:3px}",
+".account-check{color:#b99aff;font-size:20px}",
+".account-add{width:100%;padding:14px;border:1px dashed #8064b7;border-radius:15px;background:transparent;color:#c8b1ff;font-weight:700;margin-top:10px}",
+".account-hint{font-size:12px;color:#a9a2b0;text-align:center;margin:12px 0 0}",
+"#cancel-add-account{display:block;width:100%;margin:12px 0 0;padding:12px;border:1px solid #514b59;border-radius:13px;background:#25212b;color:#eee}"
+].join("");
+document.head.append(accountStyle);
+const accountOverlay=document.createElement("div");accountOverlay.className="account-overlay";accountOverlay.hidden=true;
+accountOverlay.innerHTML='<section class="account-sheet" role="dialog" aria-modal="true" aria-labelledby="account-sheet-title"><div class="account-sheet-head"><h2 id="account-sheet-title">Аккаунты</h2><button class="account-close" type="button" aria-label="Закрыть">×</button></div><div id="account-options"></div><button class="account-add" id="add-account-button" type="button">＋ Добавить аккаунт</button><p class="account-hint">До трёх аккаунтов на одном устройстве</p></section>';
+document.body.append(accountOverlay);
+const accountOptions=document.getElementById("account-options");
+function renderAccountManager(){
+  if(!accountOptions)return;const records=readAccountRecords();
+  const entries=Object.entries(records).filter(([slot])=>Number(slot)>=0&&Number(slot)<ACCOUNT_LIMIT).sort((a,b)=>Number(a[0])-Number(b[0]));
+  accountOptions.innerHTML="";
+  entries.forEach(([slot,record])=>{
+    const button=document.createElement("button");button.type="button";button.className="account-option"+(Number(slot)===activeSlot?" active":"");
+    const avatar=document.createElement("span");avatar.className="avatar";avatar.textContent=accountInitial(record);
+    const info=document.createElement("span");info.className="account-option-info";
+    const display=document.createElement("b");display.textContent=record.displayName||record.username||"Аккаунт";
+    const username=document.createElement("small");username.textContent="@"+(record.username||"username");
+    info.append(display,username);button.append(avatar,info);
+    if(Number(slot)===activeSlot){const check=document.createElement("span");check.className="account-check";check.textContent="✓";button.append(check)}
+    button.addEventListener("click",async()=>{accountOverlay.hidden=true;if(Number(slot)!==activeSlot)await activateAccount(Number(slot))});
+    accountOptions.append(button);
+  });
+  const addButton=document.getElementById("add-account-button");addButton.hidden=entries.length>=ACCOUNT_LIMIT;
+  addButton.onclick=()=>beginAddAccount(entries.map(([slot])=>Number(slot)));
+}
+function openAccountManager(){renderAccountManager();accountOverlay.hidden=false}
+function beginAddAccount(usedSlots){
+  const slot=[0,1,2].find(index=>!usedSlots.includes(index));if(slot===undefined)return;
+  accountOverlay.hidden=true;pendingSlot=slot;addingAccount=true;setAuthMode("login");
+  document.querySelectorAll("[data-auth-mode]").forEach(tab=>tab.hidden=tab.dataset.authMode==="register");
+  authSubtitle.textContent="Войди в дополнительный аккаунт. Текущий останется сохранён.";
+  document.getElementById("cancel-add-account").hidden=false;
+  formMessage.textContent="Добавляем аккаунт "+(usedSlots.length+1)+" из "+ACCOUNT_LIMIT+". Введи его username и пароль.";
+  showAuthScreen();
+}
+const cancelAddButton=document.createElement("button");cancelAddButton.type="button";cancelAddButton.id="cancel-add-account";cancelAddButton.textContent="Отмена";cancelAddButton.hidden=true;
+authForm.insertAdjacentElement("afterend",cancelAddButton);
+cancelAddButton.addEventListener("click",()=>{
+  addingAccount=false;cancelAddButton.hidden=true;document.querySelectorAll("[data-auth-mode]").forEach(tab=>tab.hidden=false);
+  if(currentUser)showScreen("profile");else showAuthScreen();setAuthMode("login");
+});
+const profileCard=document.querySelector(".profile-card");
+profileCard?.addEventListener("click",openAccountManager);
+profileCard?.addEventListener("pointerdown",()=>{profileCard._holdTimer=window.setTimeout(openAccountManager,450)});
+["pointerup","pointerleave","pointercancel"].forEach(name=>profileCard?.addEventListener(name,()=>window.clearTimeout(profileCard._holdTimer)));
+accountOverlay.addEventListener("click",event=>{if(event.target===accountOverlay)accountOverlay.hidden=true});
+accountOverlay.querySelector(".account-close").addEventListener("click",()=>accountOverlay.hidden=true);
+document.addEventListener("keydown",event=>{if(event.key==="Escape")accountOverlay.hidden=true});
