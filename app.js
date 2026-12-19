@@ -12,6 +12,7 @@ function showScreen(name) {
   screens.forEach(screen => screen.classList.toggle("active", screen.dataset.screen === name));
   navItems.forEach(item => item.classList.toggle("selected", item.dataset.go === name));
   bottomNav.classList.add("visible");
+  navItems.forEach(item => item.classList.toggle("selected", item.dataset.go === (name === "conversation" ? "chats" : name)));
   window.scrollTo({ top: 0, behavior: "auto" });
 }
 
@@ -102,6 +103,8 @@ async function enterApp(user) {
   profileCard.querySelector(".avatar").textContent = (data.display_name || data.username || "Т").slice(0, 1).toUpperCase();
   showScreen("chats");
   await updatePresence();
+  await refreshChats();
+  flushPendingMessages();
 }
 
 async function updatePresence() {
@@ -266,6 +269,242 @@ document.getElementById("sign-out").addEventListener("click", async () => {
   currentProfile = null;
   setAuthMode("login");
   showAuthScreen();
+});
+
+
+/* TMM messaging: contacts, one-to-one conversations and resilient text sending. */
+const contactSearch = document.getElementById("username-search");
+const contactResults = document.getElementById("contact-results");
+const chatList = document.getElementById("chat-list");
+const messageList = document.getElementById("message-list");
+const messageForm = document.getElementById("message-form");
+const messageInput = document.getElementById("message-input");
+let activeConversation = null;
+let activePeer = null;
+let messageChannel = null;
+let contactSearchTimer = null;
+let chatRefreshTimer = null;
+let loadedMessages = new Map();
+
+function escapeHTML(value) {
+  return String(value ?? "").replace(/[&<>"']/g, char => ({
+    "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;"
+  })[char]);
+}
+function initials(profile) {
+  return (profile?.display_name || profile?.username || "Т").slice(0,1).toUpperCase();
+}
+function timeLabel(value) {
+  if (!value) return "";
+  return new Intl.DateTimeFormat("ru-RU",{hour:"2-digit",minute:"2-digit"}).format(new Date(value));
+}
+function queuedMessages() {
+  if (!currentUser) return [];
+  try { return JSON.parse(localStorage.getItem("tmm-pending-" + currentUser.id) || "[]"); }
+  catch { return []; }
+}
+function saveQueuedMessages(items) {
+  if (!currentUser) return;
+  try { localStorage.setItem("tmm-pending-" + currentUser.id, JSON.stringify(items)); } catch {}
+}
+function addMessageToView(message) {
+  if (!messageList || !message) return;
+  const id = message.id || message.client_message_id;
+  if (id && loadedMessages.has(id)) return;
+  if (id) loadedMessages.set(id, true);
+  const own = message.sender_id === currentUser?.id;
+  const row = document.createElement("div");
+  row.className = "message-row " + (own ? "outgoing" : "incoming");
+  row.dataset.messageId = id || "";
+  const bubble = document.createElement("div");
+  bubble.className = "message-bubble";
+  const body = document.createElement("div");
+  body.className = "message-body";
+  body.textContent = message.body || "";
+  const meta = document.createElement("div");
+  meta.className = "message-meta";
+  meta.textContent = timeLabel(message.created_at) + (message.pending ? " · отправляется" : "");
+  bubble.append(body,meta);
+  row.append(bubble);
+  messageList.append(row);
+  messageList.scrollTop = messageList.scrollHeight;
+}
+function renderContactResults(profiles) {
+  if (!profiles.length) {
+    contactResults.innerHTML = '<div class="empty-state compact"><div class="empty-icon">⌕</div><h2>Никого не нашли</h2><p>Проверь username. Можно искать по началу ника.</p></div>';
+    return;
+  }
+  contactResults.innerHTML = profiles.map(profile => `
+    <article class="person-row">
+      <div class="avatar person-avatar">${escapeHTML(initials(profile))}</div>
+      <div class="person-info"><b>${escapeHTML(profile.display_name || profile.username)}</b><small>@${escapeHTML(profile.username)} · ${escapeHTML(profile.status || "Не в сети")}</small></div>
+      <button class="person-action" type="button" data-start-chat="${escapeHTML(profile.id)}">Написать</button>
+    </article>`).join("");
+  contactResults.querySelectorAll("[data-start-chat]").forEach(button => {
+    button.addEventListener("click", () => startConversation(button.dataset.startChat));
+  });
+}
+async function searchContacts() {
+  if (!sb || !currentUser) return;
+  const term = contactSearch.value.trim().replace(/^@/,"").toLowerCase();
+  if (term.length < 2) {
+    contactResults.innerHTML = '<div class="empty-state compact"><div class="empty-icon">⌕</div><h2>Найди собеседника</h2><p>Введи минимум два символа username.</p></div>';
+    return;
+  }
+  const { data, error } = await sb.from("profile_directory")
+    .select("id,username,display_name,avatar_path,status")
+    .ilike("username", term + "%")
+    .neq("id", currentUser.id)
+    .order("username")
+    .limit(20);
+  if (error) {
+    contactResults.innerHTML = '<p class="inline-error">Не удалось выполнить поиск. Проверь соединение.</p>';
+    return;
+  }
+  renderContactResults(data || []);
+}
+contactSearch?.addEventListener("input", () => {
+  clearTimeout(contactSearchTimer);
+  contactSearchTimer = setTimeout(searchContacts, 350);
+});
+async function startConversation(peerId) {
+  if (!sb || !currentUser || !peerId || peerId === currentUser.id) return;
+  const { data: peer, error: peerError } = await sb.from("profile_directory")
+    .select("id,username,display_name,avatar_path,status").eq("id",peerId).single();
+  if (peerError || !peer) return;
+  const [a,b] = [currentUser.id,peerId].sort();
+  let { data: conversation, error } = await sb.from("conversations")
+    .select("id,participant_a,participant_b")
+    .or(`and(participant_a.eq.${a},participant_b.eq.${b}),and(participant_a.eq.${b},participant_b.eq.${a})`)
+    .limit(1).maybeSingle();
+  if (error) {
+    contactResults.querySelector(".inline-error")?.remove();
+    return;
+  }
+  if (!conversation) {
+    const created = await sb.from("conversations").insert({
+      participant_a:a, participant_b:b, created_by:currentUser.id
+    }).select("id,participant_a,participant_b").single();
+    if (created.error) {
+      const retry = await sb.from("conversations").select("id,participant_a,participant_b")
+        .or(`and(participant_a.eq.${a},participant_b.eq.${b}),and(participant_a.eq.${b},participant_b.eq.${a})`)
+        .limit(1).maybeSingle();
+      if (retry.error || !retry.data) return;
+      conversation = retry.data;
+    } else conversation = created.data;
+  }
+  await sb.from("contacts").upsert({user_id:currentUser.id,contact_user_id:peerId},{onConflict:"user_id,contact_user_id",ignoreDuplicates:true});
+  await openConversation(conversation,peer);
+  await refreshChats();
+}
+async function refreshChats() {
+  if (!sb || !currentUser) return;
+  const { data: conversations, error } = await sb.from("conversations")
+    .select("id,participant_a,participant_b,created_at,last_message_at")
+    .or(`participant_a.eq.${currentUser.id},participant_b.eq.${currentUser.id}`)
+    .order("last_message_at",{ascending:false,nullsFirst:false})
+    .limit(50);
+  if (error) return;
+  if (!conversations?.length) {
+    chatList.innerHTML = '<div class="empty-state"><div class="empty-icon">✉</div><h2>Пока тихо</h2><p>Когда появятся диалоги, они будут здесь.</p><button class="primary-button" data-go="contacts">Найти человека</button></div>';
+    chatList.querySelector("[data-go=contacts]")?.addEventListener("click",()=>showScreen("contacts"));
+    return;
+  }
+  const peerIds = [...new Set(conversations.map(c => c.participant_a === currentUser.id ? c.participant_b : c.participant_a))];
+  const [{data:peers},{data:messages}] = await Promise.all([
+    sb.from("profile_directory").select("id,username,display_name,avatar_path,status").in("id",peerIds),
+    sb.from("messages").select("id,conversation_id,sender_id,body,message_type,created_at").in("conversation_id",conversations.map(c=>c.id)).order("created_at",{ascending:false}).limit(100)
+  ]);
+  const peerMap = new Map((peers||[]).map(p=>[p.id,p]));
+  const lastMap = new Map();
+  (messages||[]).forEach(m=>{if(!lastMap.has(m.conversation_id))lastMap.set(m.conversation_id,m);});
+  const sorted = [...conversations].sort((x,y)=>{
+    const xt=lastMap.get(x.id)?.created_at || x.created_at;
+    const yt=lastMap.get(y.id)?.created_at || y.created_at;
+    return new Date(yt)-new Date(xt);
+  });
+  chatList.innerHTML = sorted.map(c=>{
+    const peerId=c.participant_a===currentUser.id?c.participant_b:c.participant_a;
+    const peer=peerMap.get(peerId)||{username:"пользователь",display_name:"Пользователь",status:"Не в сети"};
+    const last=lastMap.get(c.id);
+    return `<button class="chat-row" type="button" data-open-chat="${c.id}" data-peer-id="${peerId}">
+      <span class="avatar person-avatar">${escapeHTML(initials(peer))}</span>
+      <span class="chat-row-main"><b>${escapeHTML(peer.display_name||peer.username)}</b><small>${escapeHTML(last?.body || "Начните общение")}</small></span>
+      <span class="chat-row-meta"><small>${escapeHTML(peer.status||"Не в сети")}</small><time>${escapeHTML(timeLabel(last?.created_at))}</time></span>
+    </button>`;
+  }).join("");
+  chatList.querySelectorAll("[data-open-chat]").forEach(button=>{
+    button.addEventListener("click",async()=>{
+      const c=conversations.find(item=>item.id===button.dataset.openChat);
+      const peer=peerMap.get(button.dataset.peerId);
+      if(c&&peer) await openConversation(c,peer);
+    });
+  });
+}
+async function openConversation(conversation,peer) {
+  activeConversation=conversation;
+  activePeer=peer;
+  loadedMessages=new Map();
+  document.getElementById("conversation-name").textContent=peer.display_name||peer.username;
+  document.getElementById("conversation-status").textContent=peer.status||"Не в сети";
+  document.getElementById("conversation-avatar").textContent=initials(peer);
+  messageList.innerHTML="";
+  showScreen("conversation");
+  const {data,error}=await sb.from("messages")
+    .select("id,client_message_id,conversation_id,sender_id,body,message_type,created_at")
+    .eq("conversation_id",conversation.id).order("created_at",{ascending:true}).limit(50);
+  if(error){messageList.innerHTML='<p class="inline-error">Не удалось загрузить сообщения.</p>';return;}
+  (data||[]).forEach(addMessageToView);
+  queuedMessages().filter(m=>m.conversation_id===conversation.id).forEach(m=>addMessageToView({...m,pending:true}));
+  if(messageChannel) await sb.removeChannel(messageChannel);
+  messageChannel=sb.channel("tmm-chat-"+conversation.id)
+    .on("postgres_changes",{event:"INSERT",schema:"public",table:"messages",filter:"conversation_id=eq."+conversation.id},payload=>{
+      addMessageToView(payload.new);
+      refreshChats();
+    }).subscribe();
+  messageInput.focus();
+}
+document.getElementById("back-to-chats")?.addEventListener("click",()=>showScreen("chats"));
+messageForm?.addEventListener("submit",async event=>{
+  event.preventDefault();
+  if(!activeConversation||!currentUser)return;
+  const body=messageInput.value.trim();
+  if(!body)return;
+  const pending={client_message_id:crypto.randomUUID(),conversation_id:activeConversation.id,sender_id:currentUser.id,body,message_type:"text",created_at:new Date().toISOString()};
+  messageInput.value="";
+  if(!navigator.onLine){
+    const queue=queuedMessages();queue.push(pending);saveQueuedMessages(queue);
+    addMessageToView({...pending,pending:true});return;
+  }
+  addMessageToView({...pending,pending:true});
+  const {data,error}=await sb.from("messages").upsert(pending,{onConflict:"sender_id,client_message_id"}).select().single();
+  if(error){
+    const queue=queuedMessages();queue.push(pending);saveQueuedMessages(queue);
+    const row=messageList.querySelector(`[data-message-id="${pending.client_message_id}"] .message-meta`);
+    if(row)row.textContent="Не отправлено · повторим при соединении";
+  }else{
+    const row=messageList.querySelector(`[data-message-id="${pending.client_message_id}"]`);
+    if(row){row.dataset.messageId=data.id;row.querySelector(".message-meta").textContent=timeLabel(data.created_at);}
+    loadedMessages.set(data.id,true);
+  }
+  refreshChats();
+});
+async function flushPendingMessages(){
+  if(!sb||!currentUser||!navigator.onLine)return;
+  const queue=queuedMessages();if(!queue.length)return;
+  const remaining=[];
+  for(const item of queue){
+    const {error}=await sb.from("messages").upsert(item,{onConflict:"sender_id,client_message_id"});
+    if(error)remaining.push(item);
+  }
+  saveQueuedMessages(remaining);
+  if(activeConversation)openConversation(activeConversation,activePeer);
+  refreshChats();
+}
+window.addEventListener("online",flushPendingMessages);
+document.getElementById("chat-search")?.addEventListener("input",()=>{
+  const term=document.getElementById("chat-search").value.trim().toLowerCase();
+  chatList.querySelectorAll(".chat-row").forEach(row=>row.hidden=!row.textContent.toLowerCase().includes(term));
 });
 
 const connection = document.querySelector(".connection");
