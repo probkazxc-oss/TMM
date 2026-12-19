@@ -1363,7 +1363,17 @@ personProfileModal?.addEventListener("click",event=>{
 document.addEventListener("keydown",event=>{
   if(event.key==="Escape"&&personProfileModal&&!personProfileModal.hidden)closePersonProfile();
 });
-// The conversation header uses the same capture-phase profile handler as contact and chat rows.
+// Use a document-level capture handler so clicks on nested avatar images and the name
+// cannot be swallowed by header or screen-level handlers.
+document.addEventListener("click",event=>{
+  const trigger=event.target instanceof Element
+    ? event.target.closest("#conversation-avatar[data-view-profile],#conversation-name[data-view-profile]")
+    : null;
+  if(!trigger||!activePeer?.id||trigger.dataset.viewProfile!==activePeer.id)return;
+  event.preventDefault();
+  event.stopPropagation();
+  openPersonProfile(activePeer.id);
+},true);
 
 
 async function startConversation(peerId) {
@@ -1513,7 +1523,6 @@ async function openConversation(conversation,peer,skipQueueRetry=false) {
   [conversationAvatar,conversationName].forEach(element=>{
     if(!element)return;
     element.dataset.viewProfile=peer.id;
-    element.onclick=()=>openPersonProfile(peer.id);
   });
   loadedMessages=new Map();
   document.getElementById("conversation-name").textContent=peer.display_name||peer.username;
