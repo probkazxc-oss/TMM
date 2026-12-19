@@ -75,11 +75,11 @@ jobs:
                       }
                   });
               }"""
-          if "public void onBackPressed()" not in s:
+          if "getOnBackPressedDispatcher().addCallback(this" not in s:
               if marker not in s:
                   raise SystemExit("Could not find MainActivity class declaration")
               s = s.replace(marker, method, 1)
-          if "public void onBackPressed()" not in s:
+          if "getOnBackPressedDispatcher().addCallback(this" not in s:
               raise SystemExit("Could not patch Android back handling")
           p.write_text(s)
           print(f"Patched {p}")
