@@ -5,6 +5,7 @@ on:
     branches:
       - feature/major-update-2026-12-19
       - fix/android-back-photo-viewer-2026-12-19
+      - fix/session-offline-cache-performance-2026-12-19
 
 permissions:
   contents: read
