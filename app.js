@@ -125,11 +125,25 @@ async function enterApp(user) {
   flushPendingMessages();
 }
 
+let presenceUpdateInFlight = null;
 async function updatePresence() {
-  if (!sb || !currentUser || !navigator.onLine || document.visibilityState === "hidden") return;
-  await sb.from("profiles")
+  const client=sb,user=currentUser;
+  if (!client || !user || !navigator.onLine || document.visibilityState === "hidden") return;
+  const request=client.from("profiles")
     .update({ last_seen_at: new Date().toISOString() })
-    .eq("id", currentUser.id);
+    .eq("id", user.id);
+  const pending={userId:user.id,promise:request};
+  presenceUpdateInFlight=pending;
+  try { await request; }
+  finally { if(presenceUpdateInFlight===pending)presenceUpdateInFlight=null; }
+}
+async function releasePresence(user=currentUser,client=sb) {
+  if(!client||!user)return;
+  const pending=presenceUpdateInFlight;
+  if(pending?.userId===user.id)try{await pending.promise;}catch{}
+  try {
+    await client.from("profiles").update({presence_status:"Не в сети"}).eq("id",user.id);
+  } catch {}
 }
 
 authForm.addEventListener("submit", async event => {
@@ -287,7 +301,9 @@ accountClients.forEach((client,slot)=>{
 });
 
 document.getElementById("sign-out").addEventListener("click",async()=>{
-  const leavingSlot=activeSlot;if(sb)await sb.auth.signOut();
+  const leavingSlot=activeSlot;
+  if(currentUser)await releasePresence(currentUser,sb);
+  if(sb)await sb.auth.signOut();
   const records=readAccountRecords();delete records[leavingSlot];writeAccountRecords(records);
   currentUser=null;currentProfile=null;
   if(messageChannel&&sb)await sb.removeChannel(messageChannel);
@@ -652,12 +668,19 @@ function updateConnection() {
 }
 window.addEventListener("online", updateConnection);
 window.addEventListener("offline", updateConnection);
-document.addEventListener("visibilitychange", updatePresence);
+document.addEventListener("visibilitychange",()=>{
+  if(document.visibilityState==="hidden")releasePresence();
+  else updatePresence();
+});
+window.addEventListener("pagehide",()=>releasePresence());
+window.addEventListener("offline",()=>releasePresence());
 updateConnection();
 window.setInterval(updatePresence, 60000);
 
 async function activateAccount(slot){
   if(slot<0||slot>=ACCOUNT_LIMIT||!accountClients[slot])return;
+  if(slot===activeSlot)return;
+  if(currentUser)await releasePresence(currentUser,sb);
   if(messageChannel&&sb)await sb.removeChannel(messageChannel);
   messageChannel=null;activeConversation=null;activePeer=null;loadedMessages=new Map();
   sb=accountClients[slot];activeSlot=slot;pendingSlot=slot;
