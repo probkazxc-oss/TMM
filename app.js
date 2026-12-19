@@ -649,7 +649,7 @@ async function refreshChats() {
     const last=lastMap.get(c.id);
     return `<button class="chat-row" type="button" data-open-chat="${c.id}" data-peer-id="${peerId}">
       <span class="avatar person-avatar">${escapeHTML(initials(peer))}</span>
-      <span class="chat-row-main"><b>${escapeHTML(peer.display_name||peer.username)}</b><small>${escapeHTML(last?.body || "Начните общение")}</small></span>
+      <span class="chat-row-main"><b>${escapeHTML(peer.display_name||peer.username)}</b><small>${escapeHTML(last?.message_type==="image" ? "📷 Фотография" : (last?.body || "Начните общение"))}</small></span>
       <span class="chat-row-meta"><small>${escapeHTML(peer.status||"Не в сети")}</small><time>${escapeHTML(timeLabel(last?.created_at))}</time></span>
     </button>`;
   }).join("");
@@ -736,15 +736,21 @@ async function openConversation(conversation,peer,skipQueueRetry=false) {
   messageChannel=sb.channel("tmm-chat-"+conversation.id)
     .on("postgres_changes",{event:"INSERT",schema:"public",table:"messages",filter:"conversation_id=eq."+conversation.id},async payload=>{
       const message=payload.new;
-      if(message.sender_id!==currentUser?.id){
+      const incoming=message.sender_id!==currentUser?.id;
+      if(incoming){
         await markIncomingReceipts([message],true);
         notifyIncomingMessage(message);
-        if(message.message_type==="image"){
-          const {data:attachment}=await sb.from("message_attachments")
+      }
+      if(message.message_type==="image"){
+        let attachment=null;
+        for(let attempt=0;attempt<4&&!attachment;attempt++){
+          if(attempt) await new Promise(resolve=>window.setTimeout(resolve,180));
+          const result=await sb.from("message_attachments")
             .select("message_id,storage_path,file_name,mime_type,byte_size")
             .eq("message_id",message.id).maybeSingle();
-          addMessageToView({...message,attachment});
-        }else addMessageToView(message);
+          attachment=result.data||null;
+        }
+        addMessageToView({...message,attachment});
       }else addMessageToView(message);
       refreshChats();
     })
