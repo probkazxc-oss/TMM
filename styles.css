@@ -79,3 +79,5 @@ h1{font-size:29px;line-height:1.1;letter-spacing:-.04em;margin:0;font-weight:700
 
 .recovery-panel .field{margin:0}
 .recovery-panel .primary-button{width:100%}
+
+[hidden]{display:none!important}
