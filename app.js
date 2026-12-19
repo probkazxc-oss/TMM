@@ -686,6 +686,7 @@ replyComposerPreview.innerHTML='<div class="reply-composer-copy"><b>Ответ �
 messageForm.parentElement.insertBefore(replyComposerPreview,messageForm);
 replyComposerPreview.querySelector("button").addEventListener("click",clearReplyTarget);
 let editTarget=null;
+let editDraftBefore=null;
 const editComposerPreview=document.createElement("div");
 editComposerPreview.className="edit-composer-preview";
 editComposerPreview.hidden=true;
@@ -992,6 +993,7 @@ async function jumpToRepliedMessage(messageId){
 function setEditTarget(message){
   if(!message?.id||message.pending||message.sender_id!==currentUser?.id||message.message_type!=="text")return;
   clearReplyTarget();
+  editDraftBefore=messageInput.value;
   editTarget=message;
   editComposerPreview.querySelector("span").textContent=message.body||"";
   editComposerPreview.hidden=false;
@@ -1005,6 +1007,7 @@ function setEditTarget(message){
   messageInput.setSelectionRange(messageInput.value.length,messageInput.value.length);
 }
 function clearEditTarget(clearInput=false){
+  const wasEditing=!!editTarget;
   editTarget=null;
   editComposerPreview.hidden=true;
   editComposerPreview.querySelector("span").textContent="";
@@ -1013,7 +1016,8 @@ function clearEditTarget(clearInput=false){
   const sendButton=document.getElementById("send-message");
   sendButton.textContent="➤";
   sendButton.setAttribute("aria-label","Отправить");
-  if(clearInput)messageInput.value="";
+  if(wasEditing&&clearInput)messageInput.value=editDraftBefore||"";
+  editDraftBefore=null;
 }
 function applyMessageUpdate(message){
   if(!message?.id)return;
@@ -1419,7 +1423,7 @@ async function openConversation(conversation,peer,skipQueueRetry=false) {
   clearMessageSelection();
   if(activeScreen!=="conversation")pushBackEntry();
   clearReplyTarget();
-  clearEditTarget(true);
+  if(editTarget){clearEditTarget(true);messageInput.value="";}
   activeConversation=conversation;
   activePeer=peer;
   loadedMessages=new Map();
