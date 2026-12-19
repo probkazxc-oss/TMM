@@ -84,7 +84,9 @@ h1{font-size:29px;line-height:1.1;letter-spacing:-.04em;margin:0;font-weight:700
 /* Messaging interface */
 .chat-list,.contact-results{display:flex;flex-direction:column;gap:8px;margin-top:14px}
 .chat-row,.person-row{width:100%;display:flex;align-items:center;gap:12px;padding:12px;border:1px solid var(--line);border-radius:15px;background:var(--panel);color:var(--text);text-align:left}
-.chat-row{cursor:pointer}
+.chat-row{cursor:pointer;min-height:68px;touch-action:manipulation;-webkit-tap-highlight-color:transparent;outline:none;box-shadow:none;transition:border-color .15s ease,background .15s ease}
+.chat-row:active,.chat-row:focus,.chat-row:focus-visible{background:rgba(48,38,63,.28);border-color:rgba(185,156,255,.62);outline:none;box-shadow:none;-webkit-tap-highlight-color:transparent}
+.chat-row:focus:not(:focus-visible){outline:none}
 .chat-row-main,.person-info{min-width:0;flex:1;display:flex;flex-direction:column;gap:5px}
 .chat-row-main b,.person-info b{font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .chat-row-main small,.person-info small{font-size:10px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
