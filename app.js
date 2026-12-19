@@ -1249,6 +1249,16 @@ async function setupInboxRealtime() {
     .subscribe();
 }
 
+function bindPersonProfileTriggers(root){
+  root?.querySelectorAll("[data-view-profile]").forEach(element=>{
+    element.addEventListener("click",event=>{
+      event.preventDefault();
+      event.stopPropagation();
+      openPersonProfile(element.dataset.viewProfile);
+    });
+  });
+}
+
 function renderContactResults(profiles) {
   if (!profiles.length) {
     contactResults.innerHTML = '<div class="empty-state compact"><div class="empty-icon">⌕</div><h2>Никого не нашли</h2><p>Проверь username. Можно искать по началу ника.</p></div>';
@@ -1260,6 +1270,7 @@ function renderContactResults(profiles) {
       <div class="person-info" data-view-profile="${escapeHTML(profile.id)}"><b>${escapeHTML(profile.display_name || profile.username)}</b><small>@${escapeHTML(profile.username)} · ${escapeHTML(profile.status || "Не в сети")}</small></div>
       <button class="person-action" type="button" data-start-chat="${escapeHTML(profile.id)}">Написать</button>
     </article>`).join("");
+  bindPersonProfileTriggers(contactResults);
   contactResults.querySelectorAll("[data-start-chat]").forEach(button => {
     button.addEventListener("click", () => startConversation(button.dataset.startChat));
   });
@@ -1292,6 +1303,7 @@ let viewedProfile=null;
 const personProfileModal=document.getElementById("person-profile-modal");
 const personProfileContent=document.getElementById("person-profile-content");
 const personProfileClose=document.getElementById("person-profile-close");
+if(personProfileModal&&personProfileModal.parentElement!==document.body)document.body.appendChild(personProfileModal);
 function closePersonProfile(){
   if(personProfileModal)personProfileModal.hidden=true;
   viewedProfile=null;
@@ -1341,14 +1353,8 @@ async function openPersonProfile(userId,knownProfile=null){
     if(target)await startConversation(target.id);
   });
 }
-document.addEventListener("click",event=>{
-  const target=event.target instanceof Element ? event.target.closest("[data-view-profile]") : null;
-  if(!target)return;
-  event.preventDefault();
-  event.stopPropagation();
-  event.stopImmediatePropagation();
-  openPersonProfile(target.dataset.viewProfile);
-},true);
+// Profile triggers are bound directly when their rows are rendered. This avoids
+// nested chat-row button handlers swallowing profile taps on mobile devices.
 personProfileClose?.addEventListener("click",closePersonProfile);
 personProfileModal?.addEventListener("click",event=>{
   if(event.target===personProfileModal)closePersonProfile();
@@ -1416,6 +1422,7 @@ function renderChatRows(items,totalUnread=null){
       <span class="chat-row-meta"><small>${escapeHTML(peer.status||"Не в сети")}</small><time>${escapeHTML(timeLabel(last?.created_at))}</time>${unread?'<span class="unread-badge" aria-label="'+unread+' непрочитанных">'+(unread>99?'99+':unread)+'</span>':''}</span>
     </button>`;
   }).join("");
+  bindPersonProfileTriggers(chatList);
   chatList.querySelectorAll("[data-open-chat]").forEach(button=>{
     button.addEventListener("click",async event=>{
       if(event.target.closest("[data-view-profile]"))return;
@@ -1499,7 +1506,11 @@ async function openConversation(conversation,peer,skipQueueRetry=false) {
   if(editTarget){clearEditTarget(true);messageInput.value="";}
   activeConversation=conversation;
   activePeer=peer;
-  document.querySelector(".conversation-person")?.setAttribute("data-view-profile",peer.id);
+  const conversationPerson=document.querySelector(".conversation-person");
+  if(conversationPerson){
+    conversationPerson.dataset.viewProfile=peer.id;
+    conversationPerson.onclick=()=>openPersonProfile(peer.id);
+  }
   loadedMessages=new Map();
   document.getElementById("conversation-name").textContent=peer.display_name||peer.username;
   document.getElementById("conversation-status").textContent=peer.status||"Не в сети";
