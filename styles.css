@@ -123,6 +123,13 @@ h1{font-size:29px;line-height:1.1;letter-spacing:-.04em;margin:0;font-weight:700
 .attach-photo-button{width:44px;height:44px;flex:0 0 44px;border:1px solid var(--line);border-radius:13px;background:var(--panel-2);color:#c9b5ff;font-size:24px}
 .attach-photo-button:disabled{opacity:.5}
 
+
+.message-reactions{display:flex;flex-wrap:wrap;align-items:center;gap:5px;margin-top:6px;position:relative}
+.reaction-chip,.reaction-add{min-height:25px;border:1px solid var(--line);border-radius:999px;background:var(--panel-2);color:var(--text);padding:3px 8px;font-size:11px}
+.reaction-chip.mine{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 18%,var(--panel-2))}
+.reaction-add{min-width:27px;padding:2px 7px;color:var(--muted)}
+.reaction-picker{display:flex;flex-wrap:wrap;gap:4px;position:absolute;z-index:20;left:0;bottom:31px;padding:7px;border:1px solid var(--line);border-radius:12px;background:var(--panel);box-shadow:0 5px 20px #0005}
+.reaction-picker button{width:32px;height:32px;border:0;border-radius:8px;background:var(--panel-2);font-size:17px}
 .message-meta{margin-top:5px;text-align:right;color:#b2a8bf;font-size:9px}
 .message-row{transition:filter .12s ease}
 .message-row.swiping{transition:none;will-change:transform}
