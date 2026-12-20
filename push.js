@@ -44,16 +44,21 @@ async function register() {
       return;
     }
 
-    await PushNotifications.createChannel({
-      id: "tmm_messages",
-      name: "Сообщения",
-      description: "Новые сообщения в ТММ",
-      importance: 5,
-      visibility: 1,
-      sound: "default",
-      vibration: true,
-      lights: true,
-    }).catch(error => console.warn("[TMM] Notification channel setup:", error));
+    const channels = [
+      { id: "tmm_messages", name: "Сообщения", sound: "default", vibration: true },
+      { id: "tmm_sound_only", name: "Сообщения · звук", sound: "default", vibration: false },
+      { id: "tmm_vibrate_only", name: "Сообщения · вибрация", vibration: true },
+      { id: "tmm_silent", name: "Сообщения · без звука", vibration: false },
+    ];
+    for (const channel of channels) {
+      await PushNotifications.createChannel({
+        ...channel,
+        description: "Настройки уведомлений ТММ",
+        importance: 5,
+        visibility: 1,
+        lights: true,
+      }).catch(error => console.warn("[TMM] Notification channel setup:", error));
+    }
 
     await PushNotifications.register();
   } catch (error) {
