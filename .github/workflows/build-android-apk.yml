@@ -44,6 +44,9 @@ jobs:
       - name: Build web assets
         run: npm run build
 
+      - name: Validate JavaScript syntax
+        run: node --check app.js
+
       - name: Add Android platform
         run: npx cap add android
 
