@@ -105,11 +105,21 @@ jobs:
                       @Override
                       public void handleOnBackPressed() {
                           WebView currentWebView = getBridge() != null ? getBridge().getWebView() : null;
-                          if (currentWebView != null && currentWebView.canGoBack()) {
-                              currentWebView.goBack();
+                          if (currentWebView != null) {
+                              currentWebView.evaluateJavascript(
+                                  "(function(){return window.__tmmHandleNativeBack ? window.__tmmHandleNativeBack() : false;})()",
+                                  result -> {
+                                      if (!"true".equals(result)) {
+                                          setEnabled(false);
+                                          getOnBackPressedDispatcher().onBackPressed();
+                                          setEnabled(true);
+                                      }
+                                  }
+                              );
                           } else {
                               setEnabled(false);
                               getOnBackPressedDispatcher().onBackPressed();
+                              setEnabled(true);
                           }
                       }
                   });
