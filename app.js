@@ -1208,6 +1208,7 @@ async function toggleMessageReaction(message,emoji){
   finally{reactionBusy.delete(key);}
 }
 async function loadMessageReactions(messages,client=sb,conversationId=activeConversation?.id){
+  if(!navigator.onLine)return;
   const ids=(messages||[]).map(item=>item.id).filter(Boolean);
   if(!ids.length||!client)return;
   const {data,error}=await client.from("message_reactions")
@@ -1810,7 +1811,7 @@ async function syncConversationHistory(client,conversationId,userId){
 }
 
 async function loadOlderMessages(){
-  if(olderMessagesLoading||!hasMoreMessages||!sb||!activeConversation||!navigator.onLine)return;
+  if(olderMessagesLoading||!hasMoreMessages||!activeConversation)return;
   const first=messageList.querySelector(".message-row");
   const oldest=first?._tmmMessage?.created_at;
   if(!oldest)return;
@@ -1839,6 +1840,7 @@ async function loadOlderMessages(){
     }
     const historyComplete=await readTmmCache("chatLists",historyCompleteKey(conversationId));
     if(historyComplete){hasMoreMessages=false;olderMessagesButton.hidden=true;return;}
+    if(!navigator.onLine||!client){hasMoreMessages=false;olderMessagesButton.hidden=true;return;}
     const {data,error}=await client.from("messages")
       .select("id,client_message_id,conversation_id,sender_id,body,message_type,created_at,edited_at,reply_to_message_id,reply_to_body,reply_to_sender_id,reply_to_message_type")
       .eq("conversation_id",conversationId).lt("created_at",oldest)
@@ -1914,6 +1916,8 @@ async function openConversation(conversation,peer,skipQueueRetry=false) {
   if(activeConversation?.id!==conversation.id||currentUser?.id!==userId)return;
   if(cachedMessages?.length){
     cachedMessages.slice(-50).forEach(message=>addMessageToView(message));
+    hasMoreMessages=cachedMessages.length>50;
+    olderMessagesButton.hidden=!hasMoreMessages;
     messageList.dataset.cacheShown="1";
   }
   const settingsPromise=loadChatSettings(conversation.id).then(settings=>{
