@@ -665,6 +665,10 @@ const contactSearch = document.getElementById("username-search");
 const contactResults = document.getElementById("contact-results");
 const chatList = document.getElementById("chat-list");
 const messageList = document.getElementById("message-list");
+let hasMoreMessages=false,olderMessagesLoading=false;
+const olderMessagesButton=document.createElement("button");
+olderMessagesButton.type="button";olderMessagesButton.className="load-older-messages";olderMessagesButton.textContent="Загрузить предыдущие сообщения";olderMessagesButton.hidden=true;
+messageList.parentElement.insertBefore(olderMessagesButton,messageList);
 const messageForm = document.getElementById("message-form");
 const messageInput = document.getElementById("message-input");
 let activeConversation = null;
@@ -1614,6 +1618,55 @@ async function deleteMessage(message,row,button){
   refreshChats();
   return true;
 }
+
+async function loadOlderMessages(){
+  if(olderMessagesLoading||!hasMoreMessages||!sb||!activeConversation||!navigator.onLine)return;
+  const first=messageList.querySelector(".message-row");
+  const oldest=first?._tmmMessage?.created_at;
+  if(!oldest)return;
+  olderMessagesLoading=true;olderMessagesButton.disabled=true;olderMessagesButton.textContent="Загружаем…";
+  const client=sb,conversationId=activeConversation.id,userId=currentUser?.id;
+  const oldHeight=messageList.scrollHeight,oldTop=messageList.scrollTop;
+  try{
+    const {data,error}=await client.from("messages")
+      .select("id,client_message_id,conversation_id,sender_id,body,message_type,created_at,edited_at,reply_to_message_id,reply_to_body,reply_to_sender_id,reply_to_message_type")
+      .eq("conversation_id",conversationId).lt("created_at",oldest)
+      .order("created_at",{ascending:false}).limit(50);
+    if(error)throw error;
+    if(client!==sb||currentUser?.id!==userId||activeConversation?.id!==conversationId)return;
+    const batch=(data||[]).reverse();
+    hasMoreMessages=(data||[]).length===50;
+    if(!batch.length){hasMoreMessages=false;olderMessagesButton.hidden=true;return;}
+    const ids=batch.filter(m=>m.message_type==="image").map(m=>m.id);
+    const ownIds=batch.filter(m=>m.sender_id===userId).map(m=>m.id);
+    const [attachments,receipts]=await Promise.all([
+      ids.length?client.from("message_attachments").select("message_id,storage_path,file_name,mime_type,byte_size").in("message_id",ids):Promise.resolve({data:[]}),
+      ownIds.length?client.from("message_receipts").select("message_id,delivered_at,read_at").in("message_id",ownIds).eq("user_id",activePeer?.id||""):Promise.resolve({data:[]})
+    ]);
+    const attachmentMap=new Map((attachments.data||[]).map(item=>[item.message_id,item]));
+    const receiptMap=new Map((receipts.data||[]).map(item=>[item.message_id,item]));
+    const firstExisting=messageList.querySelector(".message-row");
+    const newRows=[];
+    batch.forEach(message=>{
+      const complete={...message,attachment:attachmentMap.get(message.id)||null,receipt:receiptMap.get(message.id)||null};
+      const before=new Set([...messageList.querySelectorAll(".message-row")]);
+      addMessageToView(complete);
+      const row=[...messageList.querySelectorAll(".message-row")].find(item=>!before.has(item));
+      if(row)newRows.push(row);
+    });
+    if(firstExisting)newRows.forEach(row=>messageList.insertBefore(row,firstExisting));
+    await loadMessageReactions(batch.map(message=>({...message,reactions:[]})),client,conversationId);
+    const cache=await readTmmCache("messages",messageCacheKey(conversationId))||[];
+    const merged=new Map(cache.map(item=>[item.id||item.client_message_id,item]));
+    batch.forEach(message=>merged.set(message.id,message));
+    await writeTmmCache("messages",messageCacheKey(conversationId),[...merged.values()].sort((a,b)=>new Date(a.created_at)-new Date(b.created_at)).slice(-50));
+    messageList.scrollTop=oldTop+(messageList.scrollHeight-oldHeight);
+    olderMessagesButton.hidden=!hasMoreMessages;
+  }catch(error){console.warn("TMM older messages load failed:",error?.message||error);olderMessagesButton.textContent="Не удалось загрузить. Повторить";}
+  finally{olderMessagesLoading=false;olderMessagesButton.disabled=false;if(olderMessagesButton.textContent==="Загружаем…")olderMessagesButton.textContent="Загрузить предыдущие сообщения";}
+}
+olderMessagesButton.addEventListener("click",loadOlderMessages);
+
 async function openConversation(conversation,peer,skipQueueRetry=false) {
   clearMessageSelection();
   if(activeScreen!=="conversation"){
@@ -1627,6 +1680,7 @@ async function openConversation(conversation,peer,skipQueueRetry=false) {
   const conversationPerson=document.getElementById("conversation-person");
   if(conversationPerson)conversationPerson.dataset.viewProfile=peer.id;
   loadedMessages=new Map();
+  hasMoreMessages=false;olderMessagesButton.hidden=true;olderMessagesButton.textContent="Загрузить предыдущие сообщения";
   document.getElementById("conversation-name").textContent=peer.display_name||peer.username;
   document.getElementById("conversation-status").textContent=peer.status||"Не в сети";
   setAvatarElement(document.getElementById("conversation-avatar"),peer);
@@ -1651,12 +1705,14 @@ async function openConversation(conversation,peer,skipQueueRetry=false) {
     return;
   }
   const {data,error}=await client.from("messages").select("id,client_message_id,conversation_id,sender_id,body,message_type,created_at,edited_at,reply_to_message_id,reply_to_body,reply_to_sender_id,reply_to_message_type")
-    .eq("conversation_id",conversation.id).order("created_at",{ascending:true}).limit(50);
+    .eq("conversation_id",conversation.id).order("created_at",{ascending:false}).limit(50);
   if(error||client!==sb||currentUser?.id!==userId){
     if(!cachedMessages?.length)messageList.innerHTML='<p class="inline-error">Не удалось загрузить сообщения. Ранее сохранённая история, если она есть, остаётся доступной.</p>';
     await settingsPromise.catch(()=>{});messageInput.blur();return;
   }
-  const messages=data||[];
+  const messages=(data||[]).reverse();
+  hasMoreMessages=(data||[]).length===50;
+  olderMessagesButton.hidden=!hasMoreMessages;
   const ids=messages.filter(m=>m.message_type==="image").map(m=>m.id);
   const ownIds=messages.filter(m=>m.sender_id===userId).map(m=>m.id);
   const [attachmentsResult,receiptsResult]=await Promise.all([
