@@ -947,6 +947,7 @@ async function writeTmmCache(store,key,value){
 function chatListCacheKey(){return currentUser?.id||"";}
 function messageCacheKey(conversationId){return currentUser?.id+":"+conversationId;}
 function attachmentCacheKey(userId,messageId){return userId+":"+messageId;}
+// Persistent attachment cache: IndexedDB first, memory fallback for the current session.
 const attachmentLoadPromises=new Map();
 const attachmentBlobCache=new Map();
 const attachmentObjectUrls=new Map();
