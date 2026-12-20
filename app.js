@@ -1260,7 +1260,8 @@ async function saveChatSetting(field,value) {
   },{onConflict:"user_id,conversation_id"});
   if(error){
     window.alert("Не удалось сохранить настройку. Проверь соединение.");
-    const control=document.getElementById("chat-"+field.replace("_enabled","").replace("show_message_preview","preview"));
+    const controlIds={notifications_enabled:"chat-notifications-enabled",sound_enabled:"chat-sound-enabled",vibration_enabled:"chat-vibration-enabled",show_message_preview:"chat-preview-enabled"};
+    const control=document.getElementById(controlIds[field]);
     if(control)control.checked=previous[field];
     return;
   }
@@ -1340,7 +1341,7 @@ async function refreshActivePeerStatus(peerId,conversationId) {
   if(activeConversation?.id!==conversationId||activePeer?.id!==peerId)return;
   activePeer={...activePeer,...data};
   const status=document.getElementById("conversation-status");
-  if(status)status.textContent=data.status||"Не в сети";
+  if(status&&!status.classList.contains("is-typing"))status.textContent=data.status||"Не в сети";
   setAvatarElement(document.getElementById("conversation-avatar"),data);
 }
 
