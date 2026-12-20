@@ -363,3 +363,7 @@ body[data-wallpaper]:not([data-wallpaper="none"]) select {
 .person-info[data-view-profile]{cursor:pointer}
 body[data-wallpaper]:not([data-wallpaper="none"]) .person-profile-sheet{background:var(--panel)}
 body[data-wallpaper]:not([data-wallpaper="none"]) .person-profile-details{background:var(--panel-2)}
+
+.load-older-messages{display:block;margin:8px auto;padding:8px 12px;border:1px solid var(--line);border-radius:10px;background:var(--panel);color:var(--muted);font-size:11px}
+.load-older-messages[hidden]{display:none}
+.load-older-messages:disabled{opacity:.6}
