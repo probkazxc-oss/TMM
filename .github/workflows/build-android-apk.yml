@@ -1,5 +1,5 @@
 name: Build TMM Android APK
-# Build includes account navigation, adaptive wallpapers, stable chat layout, and full local history.
+# Build validates syntax and packages stable chat layout, incremental sync, and full local history.
 
 on:
   workflow_dispatch:
