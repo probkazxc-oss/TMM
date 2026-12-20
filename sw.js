@@ -1,4 +1,4 @@
-const CACHE_NAME = "tmm-shell-v27";
+const CACHE_NAME = "tmm-shell-v28";
 const APP_SHELL = ["/", "/index.html", "/styles.css", "/app.js", "/push.js", "/manifest.webmanifest", "/assets/wallpapers/neon-city.svg", "/assets/wallpapers/mystic-forest.svg", "/assets/wallpapers/deep-space.svg", "/assets/wallpapers/hidden-surprise.svg"];
 const APP_SHELL_PATHS = new Set(APP_SHELL);
 self.addEventListener("install", event => {
