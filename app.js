@@ -1035,6 +1035,85 @@ function applyMessageUpdate(message){
   if(meta)meta.textContent=timeLabel(message.created_at||previous.created_at)+(message.edited_at?" · изменено":"")+(row._tmmMessage.sender_id===currentUser?.id?" · "+receiptLabel(row._tmmMessage.receipt):"");
   cacheConversationMessage(row._tmmMessage);
 }
+
+const TMM_REACTION_EMOJIS=["❤️","👍","👎","🤙","😂","😤","🫪","🔥"];
+let reactionBusy=new Set();
+function renderMessageReactions(row){
+  if(!row?.isConnected)return;
+  const message=row._tmmMessage;
+  let bar=row.querySelector(".message-reactions");
+  if(!bar){bar=document.createElement("div");bar.className="message-reactions";row.querySelector(".message-bubble")?.append(bar);}
+  bar.replaceChildren();
+  const groups=new Map();
+  (message?.reactions||[]).forEach(item=>{
+    if(!groups.has(item.emoji))groups.set(item.emoji,[]);
+    groups.get(item.emoji).push(item);
+  });
+  for(const [emoji,items] of groups){
+    const chip=document.createElement("button");
+    chip.type="button";chip.className="reaction-chip"+(items.some(item=>item.user_id===currentUser?.id)?" mine":"");
+    chip.textContent=emoji+" "+items.length;
+    chip.setAttribute("aria-label",emoji+", реакций: "+items.length);
+    chip.addEventListener("click",event=>{event.stopPropagation();toggleMessageReaction(message,emoji);});
+    bar.append(chip);
+  }
+  const add=document.createElement("button");
+  add.type="button";add.className="reaction-add";add.textContent="☺";
+  add.setAttribute("aria-label","Добавить реакцию");
+  add.addEventListener("click",event=>{
+    event.stopPropagation();
+    let picker=row.querySelector(".reaction-picker");
+    if(picker){picker.remove();return;}
+    picker=document.createElement("div");picker.className="reaction-picker";
+    TMM_REACTION_EMOJIS.forEach(emoji=>{
+      const option=document.createElement("button");option.type="button";option.textContent=emoji;
+      option.addEventListener("click",ev=>{ev.stopPropagation();picker.remove();toggleMessageReaction(message,emoji);});
+      picker.append(option);
+    });
+    bar.append(picker);
+  });
+  bar.append(add);
+}
+async function toggleMessageReaction(message,emoji){
+  if(!sb||!currentUser||!activeConversation||!message?.id||message.pending||!TMM_REACTION_EMOJIS.includes(emoji))return;
+  const key=message.id+":"+currentUser.id;
+  if(reactionBusy.has(key))return;
+  reactionBusy.add(key);
+  try{
+    const existing=(message.reactions||[]).find(item=>item.user_id===currentUser.id);
+    if(existing?.emoji===emoji){
+      const {error}=await sb.from("message_reactions").delete().eq("message_id",message.id).eq("user_id",currentUser.id);
+      if(error)throw error;
+      message.reactions=(message.reactions||[]).filter(item=>item.user_id!==currentUser.id);
+    }else{
+      const row={message_id:message.id,conversation_id:message.conversation_id,user_id:currentUser.id,emoji};
+      const {data,error}=await sb.from("message_reactions").upsert(row,{onConflict:"message_id,user_id"}).select("message_id,conversation_id,user_id,emoji").single();
+      if(error)throw error;
+      message.reactions=(message.reactions||[]).filter(item=>item.user_id!==currentUser.id);
+      message.reactions.push(data||row);
+    }
+    const messageRow=messageList.querySelector('[data-message-id="'+message.id+'"]');
+    if(messageRow)renderMessageReactions(messageRow);
+    cacheConversationMessage(message);
+  }catch(error){console.warn("TMM reaction update failed:",error?.message||error);}
+  finally{reactionBusy.delete(key);}
+}
+async function loadMessageReactions(messages,client=sb,conversationId=activeConversation?.id){
+  const ids=(messages||[]).map(item=>item.id).filter(Boolean);
+  if(!ids.length||!client)return;
+  const {data,error}=await client.from("message_reactions")
+    .select("message_id,conversation_id,user_id,emoji").in("message_id",ids);
+  if(error){console.warn("TMM reactions load failed:",error.message);return;}
+  if(client!==sb||activeConversation?.id!==conversationId)return;
+  const grouped=new Map();
+  (data||[]).forEach(item=>{if(!grouped.has(item.message_id))grouped.set(item.message_id,[]);grouped.get(item.message_id).push(item);});
+  messages.forEach(message=>{
+    message.reactions=grouped.get(message.id)||[];
+    const row=messageList.querySelector('[data-message-id="'+message.id+'"]');
+    if(row){row._tmmMessage.reactions=message.reactions;renderMessageReactions(row);}
+  });
+}
+
 function addMessageToView(message) {
   if (!messageList || !message) return;
   const id = message.id || message.client_message_id;
@@ -1090,6 +1169,7 @@ function addMessageToView(message) {
   bubble.append(meta);
   row.append(bubble);
   messageList.append(row);
+  renderMessageReactions(row);
   messageList.scrollTop = messageList.scrollHeight;
 }
 async function markIncomingReceipts(messages, markRead = false) {
@@ -1441,7 +1521,7 @@ function renderChatRows(items,totalUnread=null){
     });
   });
 }
-async function refreshChats(options={}){
+async function refreshChatsNow(options={}){
   if(!currentUser)return;
   const userId=currentUser.id;
   const cached=await readTmmCache("chatLists",userId);
@@ -1480,6 +1560,31 @@ async function refreshChats(options={}){
   const totalUnread=[...unreadMap.values()].reduce((sum,count)=>sum+count,0);
   renderChatRows(items,totalUnread);
 }
+
+let chatRefreshTimer=null,chatRefreshInFlight=null,chatRefreshPending=false,chatRefreshWaiters=[];
+function refreshChats(options={}){
+  if(options.cacheOnly)return refreshChatsNow(options);
+  if(!currentUser)return Promise.resolve();
+  chatRefreshPending=true;
+  const promise=new Promise(resolve=>chatRefreshWaiters.push(resolve));
+  if(!chatRefreshTimer&&!chatRefreshInFlight){
+    chatRefreshTimer=window.setTimeout(async()=>{
+      chatRefreshTimer=null;
+      if(!chatRefreshPending)return;
+      chatRefreshPending=false;
+      const waiters=chatRefreshWaiters.splice(0);
+      chatRefreshInFlight=refreshChatsNow({}).catch(error=>console.warn("TMM chat refresh failed:",error)).finally(()=>{
+        chatRefreshInFlight=null;
+        waiters.forEach(resolve=>resolve());
+        if(chatRefreshPending)refreshChats();
+      });
+    },220);
+  }else if(chatRefreshInFlight){
+    chatRefreshInFlight.finally(()=>{if(chatRefreshPending&&!chatRefreshTimer)refreshChats();});
+  }
+  return promise;
+}
+
 async function deleteMessage(message,row,button){
   if(!currentUser||!message||!row)return false;
   if(button)button.disabled=true;
@@ -1566,6 +1671,7 @@ async function openConversation(conversation,peer,skipQueueRetry=false) {
   loadedMessages=new Map();
   messageList.innerHTML="";
   completeMessages.forEach(message=>addMessageToView(message));
+  await loadMessageReactions(completeMessages,client,conversation.id);
   const [readResult]=await Promise.all([
     client.rpc("mark_tmm_conversation_read",{p_conversation_id:conversation.id}),
     settingsPromise
@@ -1588,9 +1694,11 @@ async function openConversation(conversation,peer,skipQueueRetry=false) {
         }
         const completeMessage={...message,attachment};
         addMessageToView(completeMessage);
+        await loadMessageReactions([completeMessage],sb,conversation.id);
         cacheConversationMessage(completeMessage);
       }else{
         addMessageToView(message);
+        await loadMessageReactions([message],sb,conversation.id);
         cacheConversationMessage(message);
       }
       refreshChats();
@@ -1600,6 +1708,19 @@ async function openConversation(conversation,peer,skipQueueRetry=false) {
       applyMessageUpdate(updated);
       if(editTarget?.id===updated.id)editTarget={...editTarget,...updated};
       refreshChats();
+    })
+    .on("postgres_changes",{event:"*",schema:"public",table:"message_reactions",filter:"conversation_id=eq."+conversation.id},payload=>{
+      const reaction=payload.eventType==="DELETE"?payload.old:payload.new;
+      if(!reaction?.message_id)return;
+      const row=messageList.querySelector('[data-message-id="'+reaction.message_id+'"]');
+      if(!row)return;
+      const message=row._tmmMessage;
+      const list=message.reactions||[];
+      const index=list.findIndex(item=>item.user_id===reaction.user_id);
+      if(payload.eventType==="DELETE"){if(index>=0)list.splice(index,1);}
+      else if(index>=0)list[index]={...list[index],...reaction};
+      else list.push(reaction);
+      message.reactions=list;renderMessageReactions(row);cacheConversationMessage(message);
     })
     .on("postgres_changes",{event:"INSERT",schema:"public",table:"message_receipts",filter:"conversation_id=eq."+conversation.id},payload=>{
       const receipt=payload.new;
