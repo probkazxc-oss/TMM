@@ -964,7 +964,11 @@ async function setMessageImageSource(image,message){
     if(!objectUrl){objectUrl=URL.createObjectURL(blob);attachmentObjectUrls.set(cacheKey,objectUrl);}
     if(image.dataset.cacheKey!==cacheKey||image.src!==objectUrl){
       image.dataset.cacheKey=cacheKey;
+      image.classList.remove("is-loaded");
+      image.addEventListener("load",()=>image.classList.add("is-loaded"),{once:true});
       image.src=objectUrl;
+    }else if(image.complete&&image.naturalWidth){
+      image.classList.add("is-loaded");
     }
   };
   try{
@@ -1298,7 +1302,6 @@ function addMessageToView(message) {
     image.className = "message-image";
     image.alt = message.attachment.file_name || "Фотография";
     image.loading = "lazy";
-    image.src = "";
     image.addEventListener("click", event => {
       event.stopPropagation();
       openImageViewer(image);
