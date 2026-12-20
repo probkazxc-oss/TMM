@@ -1042,6 +1042,17 @@ function cacheConversationMessage(message){
   if(!currentUser||!activeConversation||message?.conversation_id!==activeConversation.id)return;
   return mergeAndWriteMessagesCache(activeConversation.id,[message]);
 }
+function removeCachedConversationMessage(conversationId,messageId){
+  if(!currentUser||!conversationId||!messageId)return Promise.resolve();
+  const key=messageCacheKey(conversationId);
+  const previous=cacheWriteQueues.get(key)||Promise.resolve();
+  const next=previous.then(async()=>{
+    const items=await readTmmCache("messages",key)||[];
+    await writeTmmCache("messages",key,items.filter(item=>item.id!==messageId&&item.client_message_id!==messageId));
+  }).catch(error=>console.warn("TMM cached message removal failed:",error?.message||error));
+  cacheWriteQueues.set(key,next);
+  return next;
+}
 function mergeCachedMessages(existing,incoming){
   const merged=new Map((existing||[]).map(item=>[item.id||item.client_message_id,item]));
   (incoming||[]).forEach(item=>{
@@ -1754,6 +1765,7 @@ async function deleteMessage(message,row,button){
     }
   }
   row.remove();
+  if(message.id&&activeConversation)removeCachedConversationMessage(activeConversation.id,message.id);
   if(message.id)loadedMessages.delete(message.id);
   if(clientId)loadedMessages.delete(clientId);
   selectedMessages.delete(row);
@@ -2032,6 +2044,7 @@ async function openConversation(conversation,peer,skipQueueRetry=false) {
     .on("postgres_changes",{event:"DELETE",schema:"public",table:"messages",filter:"conversation_id=eq."+conversation.id},payload=>{
       const deletedId=payload.old?.id;
       if(deletedId){
+        removeCachedConversationMessage(conversation.id,deletedId);
         const deletedRow=messageList.querySelector(`[data-message-id="${deletedId}"]`);
         if(deletedRow){selectedMessages.delete(deletedRow);deletedRow.remove();renderMessageSelection();}
         loadedMessages.delete(deletedId);
