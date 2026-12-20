@@ -671,6 +671,33 @@ olderMessagesButton.type="button";olderMessagesButton.className="load-older-mess
 messageList.parentElement.insertBefore(olderMessagesButton,messageList);
 const messageForm = document.getElementById("message-form");
 const messageInput = document.getElementById("message-input");
+let typingChannelReady=false,typingSendLastAt=0,typingReceiveTimer=null;
+function showPeerTyping(isTyping){
+  const status=document.getElementById("conversation-status");
+  if(!status)return;
+  status.textContent=isTyping?"Печатает…":(activePeer?.status||"Не в сети");
+  status.classList.toggle("is-typing",isTyping);
+}
+function sendTypingState(isTyping){
+  if(!typingChannelReady||!messageChannel||!activeConversation||!currentUser)return;
+  const now=Date.now();
+  if(isTyping&&now-typingSendLastAt<900)return;
+  typingSendLastAt=now;
+  messageChannel.send({type:"broadcast",event:"typing",payload:{user_id:currentUser.id,is_typing:Boolean(isTyping)}}).catch(()=>{});
+}
+function receiveTypingState(payload){
+  if(payload?.user_id!==activePeer?.id)return;
+  if(payload.is_typing){
+    showPeerTyping(true);
+    clearTimeout(typingReceiveTimer);
+    typingReceiveTimer=setTimeout(()=>showPeerTyping(false),2300);
+  }else{
+    clearTimeout(typingReceiveTimer);
+    showPeerTyping(false);
+  }
+}
+messageInput.addEventListener("input",()=>sendTypingState(Boolean(messageInput.value.trim())));
+messageInput.addEventListener("blur",()=>sendTypingState(false));
 let activeConversation = null;
 let activePeer = null;
 let messageChannel = null;
@@ -1200,30 +1227,44 @@ async function markIncomingReceipts(messages, markRead = false) {
   if (error) console.warn("TMM receipt update failed:",error.message);
 }
 const chatNotificationSettingsCache=new Map();
+const DEFAULT_CHAT_SETTINGS={notifications_enabled:true,sound_enabled:true,vibration_enabled:true,show_message_preview:true};
+function normalizeChatSettings(settings){
+  return {...DEFAULT_CHAT_SETTINGS,...(settings||{})};
+}
 async function loadChatSettings(conversationId) {
-  if (!sb || !currentUser || !conversationId) return true;
+  if (!sb || !currentUser || !conversationId) return {...DEFAULT_CHAT_SETTINGS};
   const cacheKey=currentUser.id+":"+conversationId;
   if(chatNotificationSettingsCache.has(cacheKey)) return chatNotificationSettingsCache.get(cacheKey);
   const {data,error}=await sb.from("conversation_settings")
-    .select("notifications_enabled")
+    .select("notifications_enabled,sound_enabled,vibration_enabled,show_message_preview")
     .eq("conversation_id",conversationId)
     .eq("user_id",currentUser.id)
     .maybeSingle();
   if(error) console.warn("TMM chat settings load failed:",error.message);
-  const enabled=data?.notifications_enabled ?? true;
-  chatNotificationSettingsCache.set(cacheKey,enabled);
-  return enabled;
+  const settings=normalizeChatSettings(data);
+  chatNotificationSettingsCache.set(cacheKey,settings);
+  return settings;
 }
-async function saveChatNotifications(enabled) {
+async function saveChatSetting(field,value) {
   if(!sb||!currentUser||!activeConversation)return;
+  const allowed=["notifications_enabled","sound_enabled","vibration_enabled","show_message_preview"];
+  if(!allowed.includes(field))return;
+  const cacheKey=currentUser.id+":"+activeConversation.id;
+  const previous=normalizeChatSettings(await loadChatSettings(activeConversation.id));
+  const updated={...previous,[field]:Boolean(value)};
   const {error}=await sb.from("conversation_settings").upsert({
     conversation_id:activeConversation.id,
     user_id:currentUser.id,
-    notifications_enabled:enabled,
+    ...updated,
     updated_at:new Date().toISOString()
   },{onConflict:"user_id,conversation_id"});
-  if(error) window.alert("Не удалось сохранить настройку уведомлений. Проверь соединение.");
-  else chatNotificationSettingsCache.set(currentUser.id+":"+activeConversation.id,enabled);
+  if(error){
+    window.alert("Не удалось сохранить настройку. Проверь соединение.");
+    const control=document.getElementById("chat-"+field.replace("_enabled","").replace("show_message_preview","preview"));
+    if(control)control.checked=previous[field];
+    return;
+  }
+  chatNotificationSettingsCache.set(cacheKey,updated);
 }
 async function notifyIncomingMessage(message) {
   if(!message || message.sender_id===currentUser?.id) return;
@@ -1231,8 +1272,8 @@ async function notifyIncomingMessage(message) {
     && document.querySelector(".conversation-screen")?.classList.contains("active")
     && !document.hidden;
   if(viewingConversation)return;
-  const enabled=await loadChatSettings(message.conversation_id);
-  if(!enabled || !("Notification" in window) || Notification.permission!=="granted") return;
+  const settings=await loadChatSettings(message.conversation_id);
+  if(!settings.notifications_enabled || !("Notification" in window) || Notification.permission!=="granted") return;
   const client=sb,user=currentUser;
   if(!client||!user)return;
   const [{data:peer},{data:counts,error:countError}]=await Promise.all([
@@ -1250,7 +1291,9 @@ async function notifyIncomingMessage(message) {
     return "новых сообщений";
   };
   let body="";
-  if(unread>5){
+  if(!settings.show_message_preview){
+    body="Новое сообщение";
+  }else if(unread>5){
     body=`${unread} ${pluralMessages(unread)}`;
   }else{
     const {data:recentMessages,error:recentError}=await client.from("messages")
@@ -1276,7 +1319,7 @@ async function notifyIncomingMessage(message) {
     });
     body=previews.length?previews.join("\n"):"Новое сообщение";
   }
-  const options={body,tag:"tmm-"+message.conversation_id,renotify:false,data:{url:"/",conversationId:message.conversation_id}};
+  const options={body,tag:"tmm-"+message.conversation_id,renotify:false,silent:!settings.sound_enabled,vibrate:settings.vibration_enabled?[180,90,180]:[],data:{url:"/",conversationId:message.conversation_id}};
   try{
     const registration="serviceWorker" in navigator
       ? await navigator.serviceWorker.getRegistration().catch(()=>null)
@@ -1677,6 +1720,7 @@ async function openConversation(conversation,peer,skipQueueRetry=false) {
   if(editTarget){clearEditTarget(true);messageInput.value="";}
   activeConversation=conversation;
   activePeer=peer;
+  typingChannelReady=false;typingSendLastAt=0;clearTimeout(typingReceiveTimer);showPeerTyping(false);
   const conversationPerson=document.getElementById("conversation-person");
   if(conversationPerson)conversationPerson.dataset.viewProfile=peer.id;
   loadedMessages=new Map();
@@ -1690,14 +1734,30 @@ async function openConversation(conversation,peer,skipQueueRetry=false) {
   const settingsPanel=document.getElementById("chat-settings-panel");
   const notificationsToggle=document.getElementById("chat-notifications-enabled");
   if(settingsPanel)settingsPanel.hidden=true;
-  if(notificationsToggle)notificationsToggle.checked=chatNotificationSettingsCache.get(currentUser.id+":"+conversation.id)??true;
+  const cachedSettings=normalizeChatSettings(chatNotificationSettingsCache.get(currentUser.id+":"+conversation.id));
+  const settingsControls={
+    "chat-notifications-enabled":cachedSettings.notifications_enabled,
+    "chat-sound-enabled":cachedSettings.sound_enabled,
+    "chat-vibration-enabled":cachedSettings.vibration_enabled,
+    "chat-preview-enabled":cachedSettings.show_message_preview
+  };
+  Object.entries(settingsControls).forEach(([id,value])=>{const control=document.getElementById(id);if(control)control.checked=value;});
   const userId=currentUser.id,client=sb;
   const cachedMessages=await readTmmCache("messages",messageCacheKey(conversation.id));
   if(cachedMessages?.length&&activeConversation?.id===conversation.id){
     cachedMessages.forEach(message=>addMessageToView(message));
     messageList.dataset.cacheShown="1";
   }
-  const settingsPromise=loadChatSettings(conversation.id).then(enabled=>{if(activeConversation?.id===conversation.id&&notificationsToggle)notificationsToggle.checked=enabled;});
+  const settingsPromise=loadChatSettings(conversation.id).then(settings=>{
+    if(activeConversation?.id!==conversation.id)return;
+    const values={
+      "chat-notifications-enabled":settings.notifications_enabled,
+      "chat-sound-enabled":settings.sound_enabled,
+      "chat-vibration-enabled":settings.vibration_enabled,
+      "chat-preview-enabled":settings.show_message_preview
+    };
+    Object.entries(values).forEach(([id,value])=>{const control=document.getElementById(id);if(control)control.checked=value;});
+  });
   if(!client||!navigator.onLine){
     queuedMessages().filter(m=>m.conversation_id===conversation.id).forEach(m=>addMessageToView({...m,pending:true}));
     await settingsPromise.catch(()=>{});
@@ -1806,7 +1866,14 @@ async function openConversation(conversation,peer,skipQueueRetry=false) {
         loadedMessages.delete(deletedId);
       }
       refreshChats();
-    }).subscribe();
+    })
+    .on("broadcast",{event:"typing"},payload=>receiveTypingState(payload?.payload))
+    .subscribe(status=>{
+      if(status==="SUBSCRIBED"){
+        typingChannelReady=true;
+        sendTypingState(false);
+      }else typingChannelReady=false;
+    });
   messageInput.blur();
   if(!skipQueueRetry)await flushPendingMessages();
 }
@@ -1837,6 +1904,10 @@ window.addEventListener("tmm-native-push-open",async event=>{
 });
 function leaveConversation() {
   const destination = lastSectionBeforeConversation || "chats";
+  sendTypingState(false);
+  typingChannelReady=false;
+  clearTimeout(typingReceiveTimer);
+  showPeerTyping(false);
   if (messageChannel && sb) {
     const channel = messageChannel;
     messageChannel = null;
@@ -1858,12 +1929,17 @@ document.getElementById("chat-settings")?.addEventListener("click",()=>{
   const panel=document.getElementById("chat-settings-panel");
   if(panel)panel.hidden=!panel.hidden;
 });
-document.getElementById("chat-notifications-enabled")?.addEventListener("change",async event=>{
-  if(event.target.checked && "Notification" in window && Notification.permission==="default"){
-    try { await Notification.requestPermission(); } catch {}
+[
+  ["chat-notifications-enabled","notifications_enabled"],
+  ["chat-sound-enabled","sound_enabled"],
+  ["chat-vibration-enabled","vibration_enabled"],
+  ["chat-preview-enabled","show_message_preview"]
+].forEach(([id,field])=>document.getElementById(id)?.addEventListener("change",async event=>{
+  if(field==="notifications_enabled"&&event.target.checked&&"Notification" in window&&Notification.permission==="default"){
+    try{await Notification.requestPermission();}catch{}
   }
-  await saveChatNotifications(event.target.checked);
-});
+  await saveChatSetting(field,event.target.checked);
+}));
 document.getElementById("enable-notifications")?.addEventListener("click",async()=>{
   if(!("Notification" in window)){
     window.alert("Системные уведомления недоступны в этом режиме приложения. Для Android push нужно подключить Firebase Cloud Messaging.");
@@ -1937,6 +2013,7 @@ messageForm?.addEventListener("submit",async event=>{
   if(!activeConversation||!currentUser)return;
   const body=messageInput.value.trim();
   if(!body)return;
+  sendTypingState(false);
   if(editTarget){
     const target=editTarget;
     const sendButton=document.getElementById("send-message");
