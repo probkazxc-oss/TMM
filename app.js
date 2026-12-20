@@ -916,8 +916,8 @@ let tmmCacheDbPromise=null;
 function openTmmCache(){
   if(!("indexedDB" in window))return Promise.resolve(null);
   if(!tmmCacheDbPromise)tmmCacheDbPromise=new Promise(resolve=>{
-    const request=indexedDB.open(TMM_CACHE_DB,1);
-    request.onupgradeneeded=()=>{const db=request.result;if(!db.objectStoreNames.contains("chatLists"))db.createObjectStore("chatLists",{keyPath:"key"});if(!db.objectStoreNames.contains("messages"))db.createObjectStore("messages",{keyPath:"key"});};
+    const request=indexedDB.open(TMM_CACHE_DB,2);
+    request.onupgradeneeded=()=>{const db=request.result;if(!db.objectStoreNames.contains("chatLists"))db.createObjectStore("chatLists",{keyPath:"key"});if(!db.objectStoreNames.contains("messages"))db.createObjectStore("messages",{keyPath:"key"});if(!db.objectStoreNames.contains("attachments"))db.createObjectStore("attachments",{keyPath:"key"});};
     request.onsuccess=()=>resolve(request.result);
     request.onerror=()=>resolve(null);
     request.onblocked=()=>resolve(null);
@@ -932,6 +932,31 @@ async function writeTmmCache(store,key,value){
 }
 function chatListCacheKey(){return currentUser?.id||"";}
 function messageCacheKey(conversationId){return currentUser?.id+":"+conversationId;}
+function attachmentCacheKey(userId,messageId){return userId+":"+messageId;}
+async function setMessageImageSource(image,message){
+  if(!image||!message?.id||!message.attachment?.storage_path)return;
+  const userId=currentUser?.id;
+  const cacheKey=attachmentCacheKey(userId,message.id);
+  const cached=await readTmmCache("attachments",cacheKey);
+  if(cached instanceof Blob){
+    if(image.isConnected)image.src=URL.createObjectURL(cached);
+    return;
+  }
+  if(!sb||!navigator.onLine)return;
+  const client=sb;
+  try{
+    const {data,error}=await client.storage.from("chat-attachments").createSignedUrl(message.attachment.storage_path,3600);
+    if(error||!data?.signedUrl)return;
+    const response=await fetch(data.signedUrl);
+    if(!response.ok)throw new Error("Не удалось скачать фотографию");
+    const blob=await response.blob();
+    if(client!==sb||currentUser?.id!==userId)return;
+    await writeTmmCache("attachments",cacheKey,blob);
+    if(image.isConnected)image.src=URL.createObjectURL(blob);
+  }catch(error){
+    console.warn("TMM attachment cache failed:",error?.message||error);
+  }
+}
 
 function receiptLabel(receipt) {
   if (!receipt) return "✓";
@@ -1184,9 +1209,7 @@ function addMessageToView(message) {
       openImageViewer(image);
     });
     bubble.append(image);
-    sb.storage.from("chat-attachments").createSignedUrl(message.attachment.storage_path, 3600)
-      .then(({data,error}) => { if (!error && data?.signedUrl && image.isConnected) image.src = data.signedUrl; })
-      .catch(() => {});
+    setMessageImageSource(image,message);
   }
   if (message.body) {
     const body = document.createElement("div");
@@ -2002,6 +2025,7 @@ photoInput?.addEventListener("change",async()=>{
       await sb.storage.from("chat-attachments").remove([path]);
       throw attachmentError;
     }
+    await writeTmmCache("attachments",attachmentCacheKey(currentUser.id,message.id),prepared);
     addMessageToView({...message,attachment});
     clearReplyTarget();
     refreshChats();
