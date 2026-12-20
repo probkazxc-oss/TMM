@@ -156,11 +156,12 @@ Deno.serve(async (request: Request) => {
       baseUrl, serviceKey,
       "conversation_settings?conversation_id=eq." + encodeURIComponent(message.conversation_id) +
       "&user_id=eq." + encodeURIComponent(recipientId) +
-      "&select=notifications_enabled&limit=1",
+      "&select=notifications_enabled,sound_enabled,vibration_enabled,show_message_preview&limit=1",
     );
     const settings = await settingsResponse.json();
     if (!settingsResponse.ok) throw new Error("Notification settings lookup failed");
-    if (settings?.[0]?.notifications_enabled === false) {
+    const chatSettings = settings?.[0] || {};
+    if (chatSettings.notifications_enabled === false) {
       return Response.json({ ok: true, skipped: "notifications disabled for conversation" }, { headers: corsHeaders });
     }
 
@@ -191,7 +192,9 @@ Deno.serve(async (request: Request) => {
       return "новых сообщений";
     };
     let body = "";
-    if (unreadCount > 5) {
+    if (chatSettings.show_message_preview === false) {
+      body = "Новое сообщение";
+    } else if (unreadCount > 5) {
       body = unreadCount + " " + pluralMessages(unreadCount);
     } else {
       const recentResponse = await rest(
@@ -249,7 +252,9 @@ Deno.serve(async (request: Request) => {
             android: {
               priority: "HIGH",
               notification: {
-                channel_id: "tmm_messages",
+                channel_id: chatSettings.sound_enabled === false
+                  ? (chatSettings.vibration_enabled === false ? "tmm_silent" : "tmm_vibrate_only")
+                  : (chatSettings.vibration_enabled === false ? "tmm_sound_only" : "tmm_messages"),
                 tag: "tmm-" + message.conversation_id,
               },
             },
