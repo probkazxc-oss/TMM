@@ -1655,7 +1655,7 @@ async function loadOlderMessages(){
       if(row)newRows.push(row);
     });
     if(firstExisting)newRows.forEach(row=>messageList.insertBefore(row,firstExisting));
-    await loadMessageReactions(batch.map(message=>({...message,reactions:[]})),client,conversationId);
+    await loadMessageReactions(batch,client,conversationId);
     const cache=await readTmmCache("messages",messageCacheKey(conversationId))||[];
     const merged=new Map(cache.map(item=>[item.id||item.client_message_id,item]));
     batch.forEach(message=>merged.set(message.id,message));
