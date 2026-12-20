@@ -1773,7 +1773,7 @@ async function deleteMessage(message,row,button){
     }
   }
   row.remove();
-  if(message.id&&activeConversation)removeCachedConversationMessage(activeConversation.id,message.id);
+  if((message.id||clientId)&&activeConversation)removeCachedConversationMessage(activeConversation.id,message.id||clientId);
   if(message.id)loadedMessages.delete(message.id);
   if(clientId)loadedMessages.delete(clientId);
   selectedMessages.delete(row);
@@ -1842,6 +1842,7 @@ async function loadOlderMessages(){
   const oldHeight=messageList.scrollHeight,oldTop=messageList.scrollTop;
   try{
     const allCached=await readTmmCache("messages",messageCacheKey(conversationId))||[];
+    if(client!==sb||currentUser?.id!==userId||activeConversation?.id!==conversationId)return;
     const localBatch=allCached.filter(item=>isMessageBeforeCursor(item,oldestMessage)).slice(-50);
     if(localBatch.length){
       const firstExisting=messageList.querySelector(".message-row");
@@ -2014,6 +2015,7 @@ async function openConversation(conversation,peer,skipQueueRetry=false) {
     .on("postgres_changes",{event:"UPDATE",schema:"public",table:"messages",filter:"conversation_id=eq."+conversation.id},payload=>{
       const updated=payload.new;
       applyMessageUpdate(updated);
+      mergeAndWriteMessagesCache(conversation.id,[updated]);
       if(editTarget?.id===updated.id)editTarget={...editTarget,...updated};
       refreshChats();
     })
