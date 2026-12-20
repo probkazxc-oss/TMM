@@ -1873,7 +1873,12 @@ async function loadOlderMessages(){
     if(client!==sb||currentUser?.id!==userId||activeConversation?.id!==conversationId)return;
     const batch=(data||[]).reverse();
     hasMoreMessages=(data||[]).length===50;
-    if(!batch.length){hasMoreMessages=false;olderMessagesButton.hidden=true;return;}
+    if(!batch.length){
+      hasMoreMessages=false;
+      await writeTmmCache("chatLists",historyCompleteKey(conversationId),true);
+      olderMessagesButton.hidden=true;
+      return;
+    }
     const ids=batch.filter(m=>m.message_type==="image").map(m=>m.id);
     const ownIds=batch.filter(m=>m.sender_id===userId).map(m=>m.id);
     const [attachments,receipts]=await Promise.all([
@@ -1895,8 +1900,8 @@ async function loadOlderMessages(){
     await loadMessageReactions(batch,client,conversationId);
     await mergeAndWriteMessagesCache(conversationId,batch);
     messageList.scrollTop=oldTop+(messageList.scrollHeight-oldHeight);
-    const complete=await readTmmCache("chatLists",historyCompleteKey(conversationId));
-    olderMessagesButton.hidden=!hasMoreMessages&&!((await readTmmCache("messages",messageCacheKey(conversationId)))||[]).some(item=>new Date(item.created_at)<new Date(oldest))&&!complete;
+    if(!hasMoreMessages)await writeTmmCache("chatLists",historyCompleteKey(conversationId),true);
+    olderMessagesButton.hidden=!hasMoreMessages;
   }catch(error){console.warn("TMM older messages load failed:",error?.message||error);olderMessagesButton.textContent="Не удалось загрузить. Повторить";}
   finally{olderMessagesLoading=false;olderMessagesButton.disabled=false;if(olderMessagesButton.textContent==="Загружаем…")olderMessagesButton.textContent="Загрузить предыдущие сообщения";}
 }
