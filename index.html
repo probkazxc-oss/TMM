@@ -53,7 +53,14 @@
       <section class="screen" data-screen="contacts"><div class="section-heading"><div><p class="eyebrow">ЛЮДИ</p><h1>Контакты</h1></div></div><div class="search-wrap"><span>@</span><input id="username-search" type="search" placeholder="Поиск по @username" autocomplete="off" autocapitalize="none"></div><div id="contact-results" class="contact-results"><div class="empty-state compact"><div class="empty-icon">⌕</div><h2>Найди собеседника</h2><p>Введи username человека. Поиск по номеру телефона и email не используется.</p></div></div></section>
       <section class="screen conversation-screen" data-screen="conversation">
         <div class="conversation-heading"><button class="back-button" id="back-to-chats" type="button" aria-label="Назад">‹</button><div class="conversation-person" id="conversation-person" role="button" tabindex="0" aria-label="Открыть профиль собеседника"><div class="avatar small-avatar" id="conversation-avatar">Т</div><div><h2 id="conversation-name">Диалог</h2><p class="muted" id="conversation-status">Не в сети</p></div></div><button class="chat-settings-button" id="chat-settings" type="button" aria-label="Настройки чата" title="Настройки чата">⚙</button></div>
-        <div class="chat-settings-panel" id="chat-settings-panel" hidden><label><input type="checkbox" id="chat-notifications-enabled" checked> Уведомления этого чата</label><button class="enable-notifications-button" id="enable-notifications" type="button">Разрешить системные уведомления</button><small>Настройка действует только для этого диалога. Для push-уведомлений при полностью закрытом приложении потребуется подключить Firebase.</small></div>
+        <div class="chat-settings-panel" id="chat-settings-panel" hidden>
+          <label><input type="checkbox" id="chat-notifications-enabled" checked> Уведомления этого чата</label>
+          <label><input type="checkbox" id="chat-sound-enabled" checked> Звук уведомлений</label>
+          <label><input type="checkbox" id="chat-vibration-enabled" checked> Вибрация</label>
+          <label><input type="checkbox" id="chat-preview-enabled" checked> Показывать текст сообщений</label>
+          <button class="enable-notifications-button" id="enable-notifications" type="button">Разрешить системные уведомления</button>
+          <small>Настройки применяются только к этому диалогу. Звук и вибрация на Android управляются отдельными каналами уведомлений.</small>
+        </div>
         <div id="message-list" class="message-list" aria-live="polite"></div>
         <form id="message-form" class="message-composer"><button class="attach-photo-button" id="attach-photo" type="button" aria-label="Прикрепить фото" title="Прикрепить фото">＋</button><input id="photo-input" type="file" accept="image/*" hidden><textarea id="message-input" rows="1" maxlength="10000" placeholder="Сообщение..." aria-label="Сообщение"></textarea><button class="send-button" id="send-message" type="submit" aria-label="Отправить">➤</button></form>
       </section>
