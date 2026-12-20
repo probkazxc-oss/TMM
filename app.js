@@ -1765,6 +1765,7 @@ async function deleteMessage(message,row,button){
 async function syncConversationHistory(client,conversationId,userId){
   const key=messageCacheKey(conversationId);
   if(historyBackfillPromises.has(key))return historyBackfillPromises.get(key);
+  if(await readTmmCache("chatLists",historyCompleteKey(conversationId)))return;
   const task=(async()=>{
     try{
       let cache=await readTmmCache("messages",key)||[];
@@ -1830,8 +1831,8 @@ async function loadOlderMessages(){
       });
       if(firstExisting)newRows.forEach(row=>messageList.insertBefore(row,firstExisting));
       messageList.scrollTop=oldTop+(messageList.scrollHeight-oldHeight);
-      hasMoreMessages=allCached.some(item=>new Date(item.created_at)<new Date(localBatch[0].created_at));
       const complete=await readTmmCache("chatLists",historyCompleteKey(conversationId));
+      hasMoreMessages=localBatch.length===50||!complete;
       if(!hasMoreMessages&&complete)olderMessagesButton.hidden=true;
       await loadMessageReactions(localBatch,client,conversationId);
       return;
