@@ -1028,20 +1028,19 @@ imageViewer.addEventListener("click", event => {
 });
 
 const cacheWriteQueues=new Map();
-function cacheConversationMessage(message){
-  if(!currentUser||!activeConversation||message?.conversation_id!==activeConversation.id)return;
-  const key=messageCacheKey(activeConversation.id);
+function mergeAndWriteMessagesCache(conversationId,incoming){
+  const key=messageCacheKey(conversationId);
   const previous=cacheWriteQueues.get(key)||Promise.resolve();
   const next=previous.then(async()=>{
     const items=await readTmmCache("messages",key)||[];
-    const identity=message.id||message.client_message_id;
-    const index=items.findIndex(item=>(item.id||item.client_message_id)===identity);
-    if(index>=0)items[index]={...items[index],...message};
-    else items.push(message);
-    items.sort((a,b)=>new Date(a.created_at)-new Date(b.created_at));
-    await writeTmmCache("messages",key,items);
-  }).catch(()=>{});
+    await writeTmmCache("messages",key,mergeCachedMessages(items,incoming));
+  }).catch(error=>console.warn("TMM message cache merge failed:",error?.message||error));
   cacheWriteQueues.set(key,next);
+  return next;
+}
+function cacheConversationMessage(message){
+  if(!currentUser||!activeConversation||message?.conversation_id!==activeConversation.id)return;
+  return mergeAndWriteMessagesCache(activeConversation.id,[message]);
 }
 function mergeCachedMessages(existing,incoming){
   const merged=new Map((existing||[]).map(item=>[item.id||item.client_message_id,item]));
@@ -1769,8 +1768,8 @@ async function syncConversationHistory(client,conversationId,userId){
   if(await readTmmCache("chatLists",historyCompleteKey(conversationId)))return;
   const task=(async()=>{
     try{
-      let cache=await readTmmCache("messages",key)||[];
-      let cursor=cache.length?cache[0]:null;
+      const initialCache=await readTmmCache("messages",key)||[];
+      let cursor=initialCache.length?initialCache[0]:null;
       if(!cursor)return;
       while(cursor&&navigator.onLine&&client===sb&&currentUser?.id===userId){
         let query=client.from("messages")
@@ -1790,9 +1789,9 @@ async function syncConversationHistory(client,conversationId,userId){
         if(attachments.error)throw attachments.error;
         const attachmentMap=new Map((attachments.data||[]).map(item=>[item.message_id,item]));
         const complete=batch.map(item=>({...item,attachment:attachmentMap.get(item.id)||null}));
-        cache=mergeCachedMessages(cache,complete);
-        const saved=await writeTmmCache("messages",key,cache);
-        if(!saved)throw new Error("Не удалось сохранить полную историю на устройстве");
+        await mergeAndWriteMessagesCache(conversationId,complete);
+        const verifiedCache=await readTmmCache("messages",key);
+        if(!verifiedCache?.length)throw new Error("Не удалось сохранить полную историю на устройстве");
         cursor=batch[batch.length-1];
         if(batch.length<100)break;
       }
@@ -1801,7 +1800,10 @@ async function syncConversationHistory(client,conversationId,userId){
         if(activeConversation?.id===conversationId){
           const oldestVisible=messageList.querySelector(".message-row")?._tmmMessage?.created_at;
           if(!oldestVisible)olderMessagesButton.hidden=true;
-          else olderMessagesButton.hidden=!cache.some(item=>new Date(item.created_at)<new Date(oldestVisible));
+          else{
+            const allMessages=await readTmmCache("messages",key)||[];
+            olderMessagesButton.hidden=!allMessages.some(item=>new Date(item.created_at)<new Date(oldestVisible));
+          }
         }
       }
     }finally{historyBackfillPromises.delete(key);}
@@ -1869,8 +1871,7 @@ async function loadOlderMessages(){
     });
     if(firstExisting)newRows.forEach(row=>messageList.insertBefore(row,firstExisting));
     await loadMessageReactions(batch,client,conversationId);
-    const cache=await readTmmCache("messages",messageCacheKey(conversationId))||[];
-    await writeTmmCache("messages",messageCacheKey(conversationId),mergeCachedMessages(cache,batch));
+    await mergeAndWriteMessagesCache(conversationId,batch);
     messageList.scrollTop=oldTop+(messageList.scrollHeight-oldHeight);
     const complete=await readTmmCache("chatLists",historyCompleteKey(conversationId));
     olderMessagesButton.hidden=!hasMoreMessages&&!((await readTmmCache("messages",messageCacheKey(conversationId)))||[]).some(item=>new Date(item.created_at)<new Date(oldest))&&!complete;
@@ -1955,8 +1956,7 @@ async function openConversation(conversation,peer,skipQueueRetry=false) {
   const attachmentMap=new Map((attachmentsResult.data||[]).map(item=>[item.message_id,item]));
   const receiptMap=new Map((receiptsResult.data||[]).map(item=>[item.message_id,item]));
   const completeMessages=messages.map(message=>({...message,attachment:cachedMessageMap.get(message.id)?.attachment||attachmentMap.get(message.id)||null,receipt:receiptMap.get(message.id)||null}));
-  const mergedHistory=mergeCachedMessages(cachedMessages,completeMessages);
-  await writeTmmCache("messages",messageCacheKey(conversation.id),mergedHistory);
+  await mergeAndWriteMessagesCache(conversation.id,completeMessages);
   completeMessages.forEach(message=>addMessageToView(message));
   await loadMessageReactions(completeMessages,client,conversation.id);
   const [readResult]=await Promise.all([
