@@ -113,7 +113,7 @@ h1{font-size:29px;line-height:1.1;letter-spacing:-.04em;margin:0;font-weight:700
 .outgoing .message-bubble{background:#382957;border-color:#503b73;border-bottom-right-radius:5px}
 .incoming .message-bubble{border-bottom-left-radius:5px}
 .message-body{font-size:13px;line-height:1.45;white-space:pre-wrap}
-.message-image{display:block;width:min(100%,280px);max-height:360px;object-fit:cover;border-radius:10px;margin:0 0 6px;background:var(--panel)}
+.message-image{display:block;width:min(100%,280px);height:auto;aspect-ratio:4/3;max-height:360px;object-fit:cover;border-radius:10px;margin:0 0 6px;background:var(--panel);contain:layout paint}
 .chat-settings-button{width:38px;height:38px;flex:0 0 38px;border:1px solid var(--line);border-radius:12px;background:var(--panel);color:#c9b5ff;font-size:18px}
 .chat-settings-panel{display:flex;flex-direction:column;gap:7px;margin:10px 0;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--panel);font-size:12px}
 .chat-settings-panel[hidden]{display:none}
