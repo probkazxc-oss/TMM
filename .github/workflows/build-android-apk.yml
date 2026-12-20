@@ -1,5 +1,5 @@
 name: Build TMM Android APK
-# Build includes latest account-switcher, navigation, and adaptive wallpaper updates.
+# Build includes account navigation, adaptive wallpapers, stable chat layout, and full local history.
 
 on:
   workflow_dispatch:
