@@ -1,5 +1,5 @@
 name: Build TMM Android APK
-# Build validates syntax and packages complete offline history and stable chat rendering.
+# Build validates syntax and packages stable chat history, image placeholders, and offline paging.
 
 on:
   workflow_dispatch:
