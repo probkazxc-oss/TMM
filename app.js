@@ -1981,16 +1981,18 @@ document.addEventListener("keydown",event=>{if(event.key==="Escape")accountOverl
 
 function handleTmmBackNavigation(){
   if(!imageViewer.hidden){
-    closeImageViewer();
+    if(window.history.state?.tmmBack)window.history.back();
+    else closeImageViewer();
     return true;
   }
   if(selectionBackEntry){
-    selectionBackEntry=false;
-    clearMessageSelection();
+    if(window.history.state?.tmmBack)window.history.back();
+    else{selectionBackEntry=false;clearMessageSelection();}
     return true;
   }
   if(!accountOverlay.hidden){
-    accountOverlay.hidden=true;
+    if(window.history.state?.tmmBack)window.history.back();
+    else accountOverlay.hidden=true;
     return true;
   }
   if(addingAccount&&document.getElementById("cancel-add-account")&&!document.getElementById("cancel-add-account").hidden){
@@ -2002,8 +2004,13 @@ function handleTmmBackNavigation(){
     return true;
   }
   if(activeScreen==="conversation"){
-    conversationBackEntry=false;
-    leaveConversation();
+    if(conversationBackEntry&&window.history.state?.tmmBack){
+      conversationBackEntry=false;
+      window.history.back();
+    }else{
+      conversationBackEntry=false;
+      leaveConversation();
+    }
     return true;
   }
   if(currentUser&&activeScreen!=="chats"){
