@@ -1246,7 +1246,7 @@ async function loadMessageReactions(messages,client=sb,conversationId=activeConv
   });
 }
 
-function addMessageToView(message) {
+function addMessageToView(message, options = {}) {
   if (!messageList || !message) return;
   const id = message.id || message.client_message_id;
   const alreadyLoaded=(message.client_message_id&&loadedMessages.has(message.client_message_id))||(id&&loadedMessages.has(id));
@@ -1274,7 +1274,6 @@ function addMessageToView(message) {
   }
   if (id) loadedMessages.set(id, true);
   if (message.client_message_id) loadedMessages.set(message.client_message_id, true);
-  const shouldStickToBottom=messageList.scrollHeight-messageList.scrollTop-messageList.clientHeight<90;
   const own = message.sender_id === currentUser?.id;
   const row = document.createElement("div");
   row.className = "message-row " + (own ? "outgoing" : "incoming");
@@ -1322,7 +1321,7 @@ function addMessageToView(message) {
   row.append(bubble);
   messageList.append(row);
   renderMessageReactions(row);
-  if(shouldStickToBottom)messageList.scrollTop=messageList.scrollHeight;
+  if(options.autoScroll!==false&&own)messageList.scrollTop=messageList.scrollHeight;
 }
 async function markIncomingReceipts(messages, markRead = false) {
   if (!sb || !currentUser || !messages?.length) return;
@@ -1946,7 +1945,7 @@ async function openConversation(conversation,peer,skipQueueRetry=false) {
   const cachedMessages=await readTmmCache("messages",messageCacheKey(conversation.id));
   if(activeConversation?.id!==conversation.id||currentUser?.id!==userId)return;
   if(cachedMessages?.length){
-    cachedMessages.slice(-50).forEach(message=>addMessageToView(message));
+    cachedMessages.slice(-50).forEach(message=>addMessageToView(message,{autoScroll:false}));
     hasMoreMessages=cachedMessages.length>50;
     olderMessagesButton.hidden=!hasMoreMessages;
     messageList.dataset.cacheShown="1";
@@ -1962,7 +1961,8 @@ async function openConversation(conversation,peer,skipQueueRetry=false) {
     Object.entries(values).forEach(([id,value])=>{const control=document.getElementById(id);if(control)control.checked=value;});
   });
   if(!client||!navigator.onLine){
-    queuedMessages().filter(m=>m.conversation_id===conversation.id).forEach(m=>addMessageToView({...m,pending:true}));
+    queuedMessages().filter(m=>m.conversation_id===conversation.id).forEach(m=>addMessageToView({...m,pending:true},{autoScroll:false}));
+    if(messageList.querySelector('.message-row'))messageList.scrollTop=messageList.scrollHeight;
     await settingsPromise.catch(()=>{});
     return;
   }
@@ -1987,7 +1987,9 @@ async function openConversation(conversation,peer,skipQueueRetry=false) {
   const receiptMap=new Map((receiptsResult.data||[]).map(item=>[item.message_id,item]));
   const completeMessages=messages.map(message=>({...message,attachment:cachedMessageMap.get(message.id)?.attachment||attachmentMap.get(message.id)||null,receipt:receiptMap.get(message.id)||null}));
   await mergeAndWriteMessagesCache(conversation.id,completeMessages);
-  completeMessages.forEach(message=>addMessageToView(message));
+  completeMessages.forEach(message=>addMessageToView(message,{autoScroll:false}));
+  queuedMessages().filter(m=>m.conversation_id===conversation.id).forEach(m=>addMessageToView({...m,pending:true},{autoScroll:false}));
+  if(messageList.querySelector('.message-row'))messageList.scrollTop=messageList.scrollHeight;
   await loadMessageReactions(completeMessages,client,conversation.id);
   const [readResult]=await Promise.all([
     client.rpc("mark_tmm_conversation_read",{p_conversation_id:conversation.id}),
@@ -1995,7 +1997,6 @@ async function openConversation(conversation,peer,skipQueueRetry=false) {
   ]);
   if(readResult?.error)console.warn("TMM conversation read mark failed:",readResult.error.message);
   await refreshChats();
-  queuedMessages().filter(m=>m.conversation_id===conversation.id).forEach(m=>addMessageToView({...m,pending:true}));
   if(messageChannel) await sb.removeChannel(messageChannel);
   messageChannel=sb.channel("tmm-chat-"+conversation.id)
     .on("postgres_changes",{event:"INSERT",schema:"public",table:"messages",filter:"conversation_id=eq."+conversation.id},async payload=>{
