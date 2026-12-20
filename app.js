@@ -1251,6 +1251,7 @@ async function setupInboxRealtime() {
 }
 
 function bindPersonProfileTriggers(root){
+  if(root!==contactResults)return;
   root?.querySelectorAll("[data-view-profile]").forEach(element=>{
     element.addEventListener("click",event=>{
       event.preventDefault();
@@ -1367,9 +1368,9 @@ document.addEventListener("keydown",event=>{
 // cannot be swallowed by header or screen-level handlers.
 document.addEventListener("click",event=>{
   const trigger=event.target instanceof Element
-    ? event.target.closest("#conversation-avatar[data-view-profile],#conversation-name[data-view-profile]")
+    ? event.target.closest("#conversation-person[data-view-profile]")
     : null;
-  if(!trigger||!activePeer?.id||trigger.dataset.viewProfile!==activePeer.id)return;
+  if(activeScreen!=="conversation"||!trigger||!activePeer?.id||trigger.dataset.viewProfile!==activePeer.id)return;
   event.preventDefault();
   event.stopPropagation();
   openPersonProfile(activePeer.id);
@@ -1518,12 +1519,8 @@ async function openConversation(conversation,peer,skipQueueRetry=false) {
   if(editTarget){clearEditTarget(true);messageInput.value="";}
   activeConversation=conversation;
   activePeer=peer;
-  const conversationAvatar=document.getElementById("conversation-avatar");
-  const conversationName=document.getElementById("conversation-name");
-  [conversationAvatar,conversationName].forEach(element=>{
-    if(!element)return;
-    element.dataset.viewProfile=peer.id;
-  });
+  const conversationPerson=document.getElementById("conversation-person");
+  if(conversationPerson)conversationPerson.dataset.viewProfile=peer.id;
   loadedMessages=new Map();
   document.getElementById("conversation-name").textContent=peer.display_name||peer.username;
   document.getElementById("conversation-status").textContent=peer.status||"Не в сети";
@@ -1891,7 +1888,9 @@ restoreSession();
 
 if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
   window.addEventListener("load", () => {
-    navigator.serviceWorker.register("/sw.js").catch(() => {});
+    navigator.serviceWorker.register("/sw.js").then(registration=>{
+      registration.update().catch(()=>{});
+    }).catch(() => {});
   });
 }
 
@@ -1980,20 +1979,39 @@ accountOverlay.addEventListener("click",event=>{if(event.target===accountOverlay
 accountOverlay.querySelector(".account-close").addEventListener("click",()=>accountOverlay.hidden=true);
 document.addEventListener("keydown",event=>{if(event.key==="Escape")accountOverlay.hidden=true});
 
-window.addEventListener("popstate",()=>{
+function handleTmmBackNavigation(){
   if(!imageViewer.hidden){
     closeImageViewer();
-  }else if(selectionBackEntry){
+    return true;
+  }
+  if(selectionBackEntry){
     selectionBackEntry=false;
     clearMessageSelection();
-  }else if(!accountOverlay.hidden){
+    return true;
+  }
+  if(!accountOverlay.hidden){
     accountOverlay.hidden=true;
-  }else if(addingAccount&&document.getElementById("cancel-add-account")&&!document.getElementById("cancel-add-account").hidden){
+    return true;
+  }
+  if(addingAccount&&document.getElementById("cancel-add-account")&&!document.getElementById("cancel-add-account").hidden){
     document.getElementById("cancel-add-account").click();
-  }else if(activeScreen==="conversation"){
+    return true;
+  }
+  if(personProfileModal&&!personProfileModal.hidden){
+    closePersonProfile();
+    return true;
+  }
+  if(activeScreen==="conversation"){
     conversationBackEntry=false;
     leaveConversation();
-  }else if(currentUser&&activeScreen!=="chats"){
-    showScreen("chats");
+    return true;
   }
-});
+  if(currentUser&&activeScreen!=="chats"){
+    showScreen("chats");
+    return true;
+  }
+  return false;
+}
+window.__tmmHandleNativeBack=handleTmmBackNavigation;
+window.addEventListener("popstate",handleTmmBackNavigation);
+window.addEventListener("tmm-native-back",handleTmmBackNavigation);
