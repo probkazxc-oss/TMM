@@ -367,3 +367,9 @@ body[data-wallpaper]:not([data-wallpaper="none"]) .person-profile-details{backgr
 .load-older-messages{display:block;margin:8px auto;padding:8px 12px;border:1px solid var(--line);border-radius:10px;background:var(--panel);color:var(--muted);font-size:11px}
 .load-older-messages[hidden]{display:none}
 .load-older-messages:disabled{opacity:.6}
+
+
+/* Conversation typing and expanded notification preferences */
+#conversation-status.is-typing{color:var(--accent);font-weight:600}
+.chat-settings-panel label{min-height:30px}
+.chat-settings-panel label+label{padding-top:5px;border-top:1px solid var(--line)}
