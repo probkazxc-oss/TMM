@@ -933,28 +933,47 @@ async function writeTmmCache(store,key,value){
 function chatListCacheKey(){return currentUser?.id||"";}
 function messageCacheKey(conversationId){return currentUser?.id+":"+conversationId;}
 function attachmentCacheKey(userId,messageId){return userId+":"+messageId;}
+const attachmentLoadPromises=new Map();
+const attachmentObjectUrls=new Map();
 async function setMessageImageSource(image,message){
   if(!image||!message?.id||!message.attachment?.storage_path)return;
   const userId=currentUser?.id;
+  if(!userId)return;
   const cacheKey=attachmentCacheKey(userId,message.id);
-  const cached=await readTmmCache("attachments",cacheKey);
-  if(cached instanceof Blob){
-    if(image.isConnected)image.src=URL.createObjectURL(cached);
-    return;
-  }
-  if(!sb||!navigator.onLine)return;
-  const client=sb;
+  const applyBlob=blob=>{
+    if(!image.isConnected||!(blob instanceof Blob))return;
+    let objectUrl=attachmentObjectUrls.get(cacheKey);
+    if(!objectUrl){objectUrl=URL.createObjectURL(blob);attachmentObjectUrls.set(cacheKey,objectUrl);}
+    if(image.dataset.cacheKey!==cacheKey||image.src!==objectUrl){
+      image.dataset.cacheKey=cacheKey;
+      image.src=objectUrl;
+    }
+  };
   try{
-    const {data,error}=await client.storage.from("chat-attachments").createSignedUrl(message.attachment.storage_path,3600);
-    if(error||!data?.signedUrl)return;
-    const response=await fetch(data.signedUrl);
-    if(!response.ok)throw new Error("Не удалось скачать фотографию");
-    const blob=await response.blob();
-    if(client!==sb||currentUser?.id!==userId)return;
-    await writeTmmCache("attachments",cacheKey,blob);
-    if(image.isConnected)image.src=URL.createObjectURL(blob);
+    const cached=await readTmmCache("attachments",cacheKey);
+    if(cached instanceof Blob){applyBlob(cached);return;}
+    if(!sb||!navigator.onLine)return;
+    let loading=attachmentLoadPromises.get(cacheKey);
+    if(!loading){
+      const client=sb;
+      loading=(async()=>{
+        const {data,error}=await client.storage.from("chat-attachments").createSignedUrl(message.attachment.storage_path,3600);
+        if(error||!data?.signedUrl)throw error||new Error("Не удалось получить ссылку на фотографию");
+        const response=await fetch(data.signedUrl);
+        if(!response.ok)throw new Error("Не удалось скачать фотографию");
+        const blob=await response.blob();
+        if(client!==sb||currentUser?.id!==userId)throw new Error("Сессия изменилась во время загрузки фотографии");
+        await writeTmmCache("attachments",cacheKey,blob);
+        return blob;
+      })();
+      attachmentLoadPromises.set(cacheKey,loading);
+    }
+    const blob=await loading;
+    applyBlob(blob);
   }catch(error){
     console.warn("TMM attachment cache failed:",error?.message||error);
+  }finally{
+    if(attachmentLoadPromises.get(cacheKey))attachmentLoadPromises.delete(cacheKey);
   }
 }
 
@@ -1173,7 +1192,29 @@ async function loadMessageReactions(messages,client=sb,conversationId=activeConv
 function addMessageToView(message) {
   if (!messageList || !message) return;
   const id = message.id || message.client_message_id;
-  if ((message.client_message_id && loadedMessages.has(message.client_message_id)) || (id && loadedMessages.has(id))) return;
+  const alreadyLoaded=(message.client_message_id&&loadedMessages.has(message.client_message_id))||(id&&loadedMessages.has(id));
+  if(alreadyLoaded){
+    const existingRow=[...messageList.children].find(item=>item.dataset.messageId===String(id));
+    if(existingRow){
+      existingRow._tmmMessage={...existingRow._tmmMessage,...message};
+      if(message.message_type==="image"&&message.attachment?.storage_path){
+        let image=existingRow.querySelector(".message-image");
+        if(!image){
+          image=document.createElement("img");
+          image.className="message-image";
+          image.alt=message.attachment.file_name||"Фотография";
+          image.loading="lazy";
+          image.addEventListener("click",event=>{event.stopPropagation();openImageViewer(image);});
+          const meta=existingRow.querySelector(".message-meta");
+          existingRow.querySelector(".message-bubble")?.insertBefore(image,meta||null);
+        }
+        setMessageImageSource(image,existingRow._tmmMessage);
+      }
+      const meta=existingRow.querySelector(".message-meta");
+      if(meta)meta.textContent=timeLabel(message.created_at)+(message.edited_at?" · изменено":"")+(message.pending?" · отправляется":existingRow.classList.contains("outgoing")?" · "+receiptLabel(message.receipt):"");
+    }
+    return;
+  }
   if (id) loadedMessages.set(id, true);
   if (message.client_message_id) loadedMessages.set(message.client_message_id, true);
   const own = message.sender_id === currentUser?.id;
@@ -1797,19 +1838,18 @@ async function openConversation(conversation,peer,skipQueueRetry=false) {
   const messages=(data||[]).reverse();
   hasMoreMessages=(data||[]).length===50;
   olderMessagesButton.hidden=!hasMoreMessages;
-  const ids=messages.filter(m=>m.message_type==="image").map(m=>m.id);
+  const cachedMessageMap=new Map((cachedMessages||[]).filter(item=>item.id).map(item=>[item.id,item]));
+  const missingAttachmentIds=messages.filter(message=>message.message_type==="image"&&!cachedMessageMap.get(message.id)?.attachment?.storage_path).map(message=>message.id);
   const ownIds=messages.filter(m=>m.sender_id===userId).map(m=>m.id);
   const [attachmentsResult,receiptsResult]=await Promise.all([
-    ids.length?client.from("message_attachments").select("message_id,storage_path,file_name,mime_type,byte_size").in("message_id",ids):Promise.resolve({data:[]}),
+    missingAttachmentIds.length?client.from("message_attachments").select("message_id,storage_path,file_name,mime_type,byte_size").in("message_id",missingAttachmentIds):Promise.resolve({data:[]}),
     ownIds.length?client.from("message_receipts").select("message_id,delivered_at,read_at").in("message_id",ownIds).eq("user_id",peer.id):Promise.resolve({data:[]})
   ]);
   if(client!==sb||currentUser?.id!==userId||activeConversation?.id!==conversation.id)return;
   const attachmentMap=new Map((attachmentsResult.data||[]).map(item=>[item.message_id,item]));
   const receiptMap=new Map((receiptsResult.data||[]).map(item=>[item.message_id,item]));
-  const completeMessages=messages.map(message=>({...message,attachment:attachmentMap.get(message.id)||cachedMessages?.find(x=>x.id===message.id)?.attachment||null,receipt:receiptMap.get(message.id)||null}));
+  const completeMessages=messages.map(message=>({...message,attachment:cachedMessageMap.get(message.id)?.attachment||attachmentMap.get(message.id)||null,receipt:receiptMap.get(message.id)||null}));
   await writeTmmCache("messages",messageCacheKey(conversation.id),completeMessages);
-  loadedMessages=new Map();
-  messageList.innerHTML="";
   completeMessages.forEach(message=>addMessageToView(message));
   await loadMessageReactions(completeMessages,client,conversation.id);
   const [readResult]=await Promise.all([
