@@ -1039,10 +1039,21 @@ function cacheConversationMessage(message){
     if(index>=0)items[index]={...items[index],...message};
     else items.push(message);
     items.sort((a,b)=>new Date(a.created_at)-new Date(b.created_at));
-    await writeTmmCache("messages",key,items.slice(-50));
+    await writeTmmCache("messages",key,items);
   }).catch(()=>{});
   cacheWriteQueues.set(key,next);
 }
+function mergeCachedMessages(existing,incoming){
+  const merged=new Map((existing||[]).map(item=>[item.id||item.client_message_id,item]));
+  (incoming||[]).forEach(item=>{
+    const key=item.id||item.client_message_id;
+    if(!key)return;
+    merged.set(key,{...(merged.get(key)||{}),...item});
+  });
+  return [...merged.values()].sort((a,b)=>new Date(a.created_at)-new Date(b.created_at));
+}
+function historyCompleteKey(conversationId){return "history-complete:"+messageCacheKey(conversationId);}
+const historyBackfillPromises=new Map();
 function replyAuthorName(senderId){
   if(senderId&&senderId===currentUser?.id)return currentProfile?.display_name||currentProfile?.username||"Вы";
   return activePeer?.display_name||activePeer?.username||"Собеседник";
@@ -1240,6 +1251,7 @@ function addMessageToView(message) {
   }
   if (id) loadedMessages.set(id, true);
   if (message.client_message_id) loadedMessages.set(message.client_message_id, true);
+  const shouldStickToBottom=messageList.scrollHeight-messageList.scrollTop-messageList.clientHeight<90;
   const own = message.sender_id === currentUser?.id;
   const row = document.createElement("div");
   row.className = "message-row " + (own ? "outgoing" : "incoming");
@@ -1288,7 +1300,7 @@ function addMessageToView(message) {
   row.append(bubble);
   messageList.append(row);
   renderMessageReactions(row);
-  messageList.scrollTop = messageList.scrollHeight;
+  if(shouldStickToBottom)messageList.scrollTop=messageList.scrollHeight;
 }
 async function markIncomingReceipts(messages, markRead = false) {
   if (!sb || !currentUser || !messages?.length) return;
@@ -1750,6 +1762,52 @@ async function deleteMessage(message,row,button){
   return true;
 }
 
+async function syncConversationHistory(client,conversationId,userId){
+  const key=messageCacheKey(conversationId);
+  if(historyBackfillPromises.has(key))return historyBackfillPromises.get(key);
+  const task=(async()=>{
+    try{
+      let cache=await readTmmCache("messages",key)||[];
+      let cursor=cache.length?cache[0]:null;
+      if(!cursor)return;
+      while(cursor&&navigator.onLine&&client===sb&&currentUser?.id===userId){
+        let query=client.from("messages")
+          .select("id,client_message_id,conversation_id,sender_id,body,message_type,created_at,edited_at,reply_to_message_id,reply_to_body,reply_to_sender_id,reply_to_message_type")
+          .eq("conversation_id",conversationId)
+          .order("created_at",{ascending:false}).order("id",{ascending:false}).limit(100);
+        query=query.or("created_at.lt."+cursor.created_at+",and(created_at.eq."+cursor.created_at+",id.lt."+cursor.id+")");
+        const {data,error}=await query;
+        if(error)throw error;
+        if(client!==sb||currentUser?.id!==userId)return;
+        const batch=data||[];
+        if(!batch.length)break;
+        const imageIds=batch.filter(item=>item.message_type==="image").map(item=>item.id);
+        const attachments=imageIds.length
+          ?await client.from("message_attachments").select("message_id,storage_path,file_name,mime_type,byte_size").in("message_id",imageIds)
+          :{data:[]};
+        if(attachments.error)throw attachments.error;
+        const attachmentMap=new Map((attachments.data||[]).map(item=>[item.message_id,item]));
+        const complete=batch.map(item=>({...item,attachment:attachmentMap.get(item.id)||null}));
+        cache=mergeCachedMessages(cache,complete);
+        const saved=await writeTmmCache("messages",key,cache);
+        if(!saved)throw new Error("Не удалось сохранить полную историю на устройстве");
+        cursor=batch[batch.length-1];
+        if(batch.length<100)break;
+      }
+      if(client===sb&&currentUser?.id===userId&&navigator.onLine){
+        await writeTmmCache("chatLists",historyCompleteKey(conversationId),true);
+        if(activeConversation?.id===conversationId){
+          const oldestVisible=messageList.querySelector(".message-row")?._tmmMessage?.created_at;
+          if(!oldestVisible)olderMessagesButton.hidden=true;
+          else olderMessagesButton.hidden=!cache.some(item=>new Date(item.created_at)<new Date(oldestVisible));
+        }
+      }
+    }finally{historyBackfillPromises.delete(key);}
+  })();
+  historyBackfillPromises.set(key,task);
+  return task;
+}
+
 async function loadOlderMessages(){
   if(olderMessagesLoading||!hasMoreMessages||!sb||!activeConversation||!navigator.onLine)return;
   const first=messageList.querySelector(".message-row");
@@ -1759,6 +1817,27 @@ async function loadOlderMessages(){
   const client=sb,conversationId=activeConversation.id,userId=currentUser?.id;
   const oldHeight=messageList.scrollHeight,oldTop=messageList.scrollTop;
   try{
+    const allCached=await readTmmCache("messages",messageCacheKey(conversationId))||[];
+    const localBatch=allCached.filter(item=>new Date(item.created_at)<new Date(oldest)).slice(-50);
+    if(localBatch.length){
+      const firstExisting=messageList.querySelector(".message-row");
+      const newRows=[];
+      localBatch.forEach(message=>{
+        const before=new Set([...messageList.querySelectorAll(".message-row")]);
+        addMessageToView(message);
+        const row=[...messageList.querySelectorAll(".message-row")].find(item=>!before.has(item));
+        if(row)newRows.push(row);
+      });
+      if(firstExisting)newRows.forEach(row=>messageList.insertBefore(row,firstExisting));
+      messageList.scrollTop=oldTop+(messageList.scrollHeight-oldHeight);
+      hasMoreMessages=allCached.some(item=>new Date(item.created_at)<new Date(localBatch[0].created_at));
+      const complete=await readTmmCache("chatLists",historyCompleteKey(conversationId));
+      if(!hasMoreMessages&&complete)olderMessagesButton.hidden=true;
+      await loadMessageReactions(localBatch,client,conversationId);
+      return;
+    }
+    const historyComplete=await readTmmCache("chatLists",historyCompleteKey(conversationId));
+    if(historyComplete){hasMoreMessages=false;olderMessagesButton.hidden=true;return;}
     const {data,error}=await client.from("messages")
       .select("id,client_message_id,conversation_id,sender_id,body,message_type,created_at,edited_at,reply_to_message_id,reply_to_body,reply_to_sender_id,reply_to_message_type")
       .eq("conversation_id",conversationId).lt("created_at",oldest)
@@ -1788,11 +1867,10 @@ async function loadOlderMessages(){
     if(firstExisting)newRows.forEach(row=>messageList.insertBefore(row,firstExisting));
     await loadMessageReactions(batch,client,conversationId);
     const cache=await readTmmCache("messages",messageCacheKey(conversationId))||[];
-    const merged=new Map(cache.map(item=>[item.id||item.client_message_id,item]));
-    batch.forEach(message=>merged.set(message.id,message));
-    await writeTmmCache("messages",messageCacheKey(conversationId),[...merged.values()].sort((a,b)=>new Date(a.created_at)-new Date(b.created_at)).slice(-50));
+    await writeTmmCache("messages",messageCacheKey(conversationId),mergeCachedMessages(cache,batch));
     messageList.scrollTop=oldTop+(messageList.scrollHeight-oldHeight);
-    olderMessagesButton.hidden=!hasMoreMessages;
+    const complete=await readTmmCache("chatLists",historyCompleteKey(conversationId));
+    olderMessagesButton.hidden=!hasMoreMessages&&!((await readTmmCache("messages",messageCacheKey(conversationId)))||[]).some(item=>new Date(item.created_at)<new Date(oldest))&&!complete;
   }catch(error){console.warn("TMM older messages load failed:",error?.message||error);olderMessagesButton.textContent="Не удалось загрузить. Повторить";}
   finally{olderMessagesLoading=false;olderMessagesButton.disabled=false;if(olderMessagesButton.textContent==="Загружаем…")olderMessagesButton.textContent="Загрузить предыдущие сообщения";}
 }
@@ -1832,8 +1910,9 @@ async function openConversation(conversation,peer,skipQueueRetry=false) {
   Object.entries(settingsControls).forEach(([id,value])=>{const control=document.getElementById(id);if(control)control.checked=value;});
   const userId=currentUser.id,client=sb;
   const cachedMessages=await readTmmCache("messages",messageCacheKey(conversation.id));
-  if(cachedMessages?.length&&activeConversation?.id===conversation.id){
-    cachedMessages.forEach(message=>addMessageToView(message));
+  if(activeConversation?.id!==conversation.id||currentUser?.id!==userId)return;
+  if(cachedMessages?.length){
+    cachedMessages.slice(-50).forEach(message=>addMessageToView(message));
     messageList.dataset.cacheShown="1";
   }
   const settingsPromise=loadChatSettings(conversation.id).then(settings=>{
@@ -1849,14 +1928,13 @@ async function openConversation(conversation,peer,skipQueueRetry=false) {
   if(!client||!navigator.onLine){
     queuedMessages().filter(m=>m.conversation_id===conversation.id).forEach(m=>addMessageToView({...m,pending:true}));
     await settingsPromise.catch(()=>{});
-    messageInput.blur();
     return;
   }
   const {data,error}=await client.from("messages").select("id,client_message_id,conversation_id,sender_id,body,message_type,created_at,edited_at,reply_to_message_id,reply_to_body,reply_to_sender_id,reply_to_message_type")
     .eq("conversation_id",conversation.id).order("created_at",{ascending:false}).limit(50);
   if(error||client!==sb||currentUser?.id!==userId){
     if(!cachedMessages?.length)messageList.innerHTML='<p class="inline-error">Не удалось загрузить сообщения. Ранее сохранённая история, если она есть, остаётся доступной.</p>';
-    await settingsPromise.catch(()=>{});messageInput.blur();return;
+    await settingsPromise.catch(()=>{});return;
   }
   const messages=(data||[]).reverse();
   hasMoreMessages=(data||[]).length===50;
@@ -1872,7 +1950,8 @@ async function openConversation(conversation,peer,skipQueueRetry=false) {
   const attachmentMap=new Map((attachmentsResult.data||[]).map(item=>[item.message_id,item]));
   const receiptMap=new Map((receiptsResult.data||[]).map(item=>[item.message_id,item]));
   const completeMessages=messages.map(message=>({...message,attachment:cachedMessageMap.get(message.id)?.attachment||attachmentMap.get(message.id)||null,receipt:receiptMap.get(message.id)||null}));
-  await writeTmmCache("messages",messageCacheKey(conversation.id),completeMessages);
+  const mergedHistory=mergeCachedMessages(cachedMessages,completeMessages);
+  await writeTmmCache("messages",messageCacheKey(conversation.id),mergedHistory);
   completeMessages.forEach(message=>addMessageToView(message));
   await loadMessageReactions(completeMessages,client,conversation.id);
   const [readResult]=await Promise.all([
@@ -1961,8 +2040,8 @@ async function openConversation(conversation,peer,skipQueueRetry=false) {
         sendTypingState(false);
       }else typingChannelReady=false;
     });
-  messageInput.blur();
   if(!skipQueueRetry)await flushPendingMessages();
+  syncConversationHistory(client,conversation.id,userId).catch(error=>console.warn("TMM full history sync failed:",error?.message||error));
 }
 window.addEventListener("tmm-native-push-open",async event=>{
   const data=event.detail||{};
