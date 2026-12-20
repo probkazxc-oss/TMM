@@ -1565,7 +1565,7 @@ async function refreshChatsNow(options={}){
   renderChatRows(items,totalUnread);
 }
 
-let chatRefreshTimer=null,chatRefreshInFlight=null,chatRefreshPending=false,chatRefreshWaiters=[];
+let chatRefreshInFlight=null,chatRefreshPending=false,chatRefreshWaiters=[];
 function refreshChats(options={}){
   if(options.cacheOnly)return refreshChatsNow(options);
   if(!currentUser)return Promise.resolve();
