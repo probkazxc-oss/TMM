@@ -1063,6 +1063,11 @@ function mergeCachedMessages(existing,incoming){
   return [...merged.values()].sort((a,b)=>new Date(a.created_at)-new Date(b.created_at));
 }
 function historyCompleteKey(conversationId){return "history-complete:"+messageCacheKey(conversationId);}
+function isMessageBeforeCursor(message,cursor){
+  if(!message||!cursor)return false;
+  const timeDifference=new Date(message.created_at).getTime()-new Date(cursor.created_at).getTime();
+  return timeDifference<0||(timeDifference===0&&String(message.id||"")<String(cursor.id||""));
+}
 const historyBackfillPromises=new Map();
 function replyAuthorName(senderId){
   if(senderId&&senderId===currentUser?.id)return currentProfile?.display_name||currentProfile?.username||"Вы";
@@ -1827,14 +1832,15 @@ async function syncConversationHistory(client,conversationId,userId){
 async function loadOlderMessages(){
   if(olderMessagesLoading||!hasMoreMessages||!activeConversation)return;
   const first=messageList.querySelector(".message-row");
-  const oldest=first?._tmmMessage?.created_at;
-  if(!oldest)return;
+  const oldestMessage=first?._tmmMessage;
+  const oldest=oldestMessage?.created_at;
+  if(!oldestMessage)return;
   olderMessagesLoading=true;olderMessagesButton.disabled=true;olderMessagesButton.textContent="Загружаем…";
   const client=sb,conversationId=activeConversation.id,userId=currentUser?.id;
   const oldHeight=messageList.scrollHeight,oldTop=messageList.scrollTop;
   try{
     const allCached=await readTmmCache("messages",messageCacheKey(conversationId))||[];
-    const localBatch=allCached.filter(item=>new Date(item.created_at)<new Date(oldest)).slice(-50);
+    const localBatch=allCached.filter(item=>isMessageBeforeCursor(item,oldestMessage)).slice(-50);
     if(localBatch.length){
       const firstExisting=messageList.querySelector(".message-row");
       const newRows=[];
@@ -1857,8 +1863,9 @@ async function loadOlderMessages(){
     if(!navigator.onLine||!client){hasMoreMessages=false;olderMessagesButton.hidden=true;return;}
     const {data,error}=await client.from("messages")
       .select("id,client_message_id,conversation_id,sender_id,body,message_type,created_at,edited_at,reply_to_message_id,reply_to_body,reply_to_sender_id,reply_to_message_type")
-      .eq("conversation_id",conversationId).lt("created_at",oldest)
-      .order("created_at",{ascending:false}).limit(50);
+      .eq("conversation_id",conversationId)
+      .or("created_at.lt."+oldest+",and(created_at.eq."+oldest+",id.lt."+oldestMessage.id+")")
+      .order("created_at",{ascending:false}).order("id",{ascending:false}).limit(50);
     if(error)throw error;
     if(client!==sb||currentUser?.id!==userId||activeConversation?.id!==conversationId)return;
     const batch=(data||[]).reverse();
