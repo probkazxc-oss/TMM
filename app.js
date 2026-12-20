@@ -928,12 +928,27 @@ async function readTmmCache(store,key){
   try{const db=await openTmmCache();if(!db)return null;return await new Promise(resolve=>{const tx=db.transaction(store,"readonly");const req=tx.objectStore(store).get(key);req.onsuccess=()=>resolve(req.result?.value??null);req.onerror=()=>resolve(null);});}catch{return null;}
 }
 async function writeTmmCache(store,key,value){
-  try{const db=await openTmmCache();if(!db)return;await new Promise(resolve=>{const tx=db.transaction(store,"readwrite");tx.objectStore(store).put({key,value,updatedAt:Date.now()});tx.oncomplete=tx.onerror=tx.onabort=()=>resolve();});}catch{}
+  try{
+    const db=await openTmmCache();
+    if(!db)return false;
+    await new Promise((resolve,reject)=>{
+      const tx=db.transaction(store,"readwrite");
+      tx.objectStore(store).put({key,value,updatedAt:Date.now()});
+      tx.oncomplete=()=>resolve();
+      tx.onerror=()=>reject(tx.error||new Error("IndexedDB write failed"));
+      tx.onabort=()=>reject(tx.error||new Error("IndexedDB write aborted"));
+    });
+    return true;
+  }catch(error){
+    console.warn("TMM local cache write failed:",store,error?.message||error);
+    return false;
+  }
 }
 function chatListCacheKey(){return currentUser?.id||"";}
 function messageCacheKey(conversationId){return currentUser?.id+":"+conversationId;}
 function attachmentCacheKey(userId,messageId){return userId+":"+messageId;}
 const attachmentLoadPromises=new Map();
+const attachmentBlobCache=new Map();
 const attachmentObjectUrls=new Map();
 async function setMessageImageSource(image,message){
   if(!image||!message?.id||!message.attachment?.storage_path)return;
@@ -941,7 +956,9 @@ async function setMessageImageSource(image,message){
   if(!userId)return;
   const cacheKey=attachmentCacheKey(userId,message.id);
   const applyBlob=blob=>{
-    if(!image.isConnected||!(blob instanceof Blob))return;
+    if(!(blob instanceof Blob))return;
+    attachmentBlobCache.set(cacheKey,blob);
+    if(!image.isConnected)return;
     let objectUrl=attachmentObjectUrls.get(cacheKey);
     if(!objectUrl){objectUrl=URL.createObjectURL(blob);attachmentObjectUrls.set(cacheKey,objectUrl);}
     if(image.dataset.cacheKey!==cacheKey||image.src!==objectUrl){
@@ -950,6 +967,8 @@ async function setMessageImageSource(image,message){
     }
   };
   try{
+    const inMemory=attachmentBlobCache.get(cacheKey);
+    if(inMemory instanceof Blob){applyBlob(inMemory);return;}
     const cached=await readTmmCache("attachments",cacheKey);
     if(cached instanceof Blob){applyBlob(cached);return;}
     if(!sb||!navigator.onLine)return;
@@ -963,7 +982,9 @@ async function setMessageImageSource(image,message){
         if(!response.ok)throw new Error("Не удалось скачать фотографию");
         const blob=await response.blob();
         if(client!==sb||currentUser?.id!==userId)throw new Error("Сессия изменилась во время загрузки фотографии");
-        await writeTmmCache("attachments",cacheKey,blob);
+        attachmentBlobCache.set(cacheKey,blob);
+        const persisted=await writeTmmCache("attachments",cacheKey,blob);
+        if(!persisted)console.warn("TMM attachment kept in memory only:",message.id);
         return blob;
       })();
       attachmentLoadPromises.set(cacheKey,loading);
@@ -973,7 +994,8 @@ async function setMessageImageSource(image,message){
   }catch(error){
     console.warn("TMM attachment cache failed:",error?.message||error);
   }finally{
-    if(attachmentLoadPromises.get(cacheKey))attachmentLoadPromises.delete(cacheKey);
+    const current=attachmentLoadPromises.get(cacheKey);
+    if(current)current.then(()=>{if(attachmentLoadPromises.get(cacheKey)===current)attachmentLoadPromises.delete(cacheKey);},()=>{if(attachmentLoadPromises.get(cacheKey)===current)attachmentLoadPromises.delete(cacheKey);});
   }
 }
 
@@ -2065,7 +2087,9 @@ photoInput?.addEventListener("change",async()=>{
       await sb.storage.from("chat-attachments").remove([path]);
       throw attachmentError;
     }
-    await writeTmmCache("attachments",attachmentCacheKey(currentUser.id,message.id),prepared);
+    const photoCacheKey=attachmentCacheKey(currentUser.id,message.id);
+    attachmentBlobCache.set(photoCacheKey,prepared);
+    await writeTmmCache("attachments",photoCacheKey,prepared);
     addMessageToView({...message,attachment});
     clearReplyTarget();
     refreshChats();
