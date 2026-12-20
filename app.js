@@ -1033,8 +1033,11 @@ function mergeAndWriteMessagesCache(conversationId,incoming){
   const previous=cacheWriteQueues.get(key)||Promise.resolve();
   const next=previous.then(async()=>{
     const items=await readTmmCache("messages",key)||[];
-    await writeTmmCache("messages",key,mergeCachedMessages(items,incoming));
-  }).catch(error=>console.warn("TMM message cache merge failed:",error?.message||error));
+    return await writeTmmCache("messages",key,mergeCachedMessages(items,incoming));
+  }).catch(error=>{
+    console.warn("TMM message cache merge failed:",error?.message||error);
+    return false;
+  });
   cacheWriteQueues.set(key,next);
   return next;
 }
@@ -1806,9 +1809,8 @@ async function syncConversationHistory(client,conversationId,userId){
         if(attachments.error)throw attachments.error;
         const attachmentMap=new Map((attachments.data||[]).map(item=>[item.message_id,item]));
         const complete=batch.map(item=>({...item,attachment:attachmentMap.get(item.id)||null}));
-        await mergeAndWriteMessagesCache(conversationId,complete);
-        const verifiedCache=await readTmmCache("messages",key);
-        if(!verifiedCache?.length)throw new Error("Не удалось сохранить полную историю на устройстве");
+        const saved=await mergeAndWriteMessagesCache(conversationId,complete);
+        if(!saved)throw new Error("Не удалось сохранить полную историю на устройстве");
         cursor=batch[batch.length-1];
         if(batch.length<100)break;
       }
