@@ -174,10 +174,18 @@ jobs:
                   });
               }"""
               )
+          # Capacitor 8 requires custom plugins to be registered before BridgeActivity.onCreate.
+          if "registerPlugin(TMMGalleryPlugin.class)" not in s:
+              marker = "super.onCreate(savedInstanceState);"
+              if marker not in s:
+                  raise SystemExit("Could not find onCreate super call to register TMMGalleryPlugin")
+              s = s.replace(marker, "registerPlugin(TMMGalleryPlugin.class);" + chr(10) + "        " + marker, 1)
+          if "registerPlugin(TMMGalleryPlugin.class)" not in s:
+              raise SystemExit("TMMGalleryPlugin registration is missing from MainActivity.java")
           if "setOnLongClickListener" not in s:
               raise SystemExit("Could not patch MainActivity.java")
           p.write_text(s)
-          print(f"Patched {p}")
+          print(f"Patched and registered TMMGalleryPlugin in {p}")
           PY
 
       - name: Set Android version code
