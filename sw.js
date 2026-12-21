@@ -1,5 +1,5 @@
-const CACHE_NAME = "tmm-shell-v33";
-const APP_SHELL = ["/", "/index.html", "/styles.css", "/image-optimizer.js", "/native-gallery.js", "/app.js", "/push.js", "/manifest.webmanifest", "/assets/wallpapers/neon-city.svg", "/assets/wallpapers/mystic-forest.svg", "/assets/wallpapers/deep-space.svg", "/assets/wallpapers/hidden-surprise.svg"];
+const CACHE_NAME = "tmm-shell-v34";
+const APP_SHELL = ["/", "/index.html", "/styles.css", "/image-optimizer.js", "/native-gallery.js", "/app.js", "/push.js", "/manifest.webmanifest", "/assets/wallpapers/neon-city.svg", "/assets/wallpapers/mystic-forest.svg", "/assets/wallpapers/deep-space.svg", "/assets/wallpapers/hidden-surprise.svg", "/assets/wallpapers/midnight-gold.svg"];
 const APP_SHELL_PATHS = new Set(APP_SHELL);
 self.addEventListener("install", event => {
   event.waitUntil(caches.open(CACHE_NAME).then(cache => cache.addAll(APP_SHELL)));

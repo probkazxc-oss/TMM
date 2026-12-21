@@ -53,6 +53,7 @@ jobs:
         run: |
           node --check app.js
           node --check image-optimizer.js
+          node --check native-gallery.js
           npm test
 
       - name: Add Android platform
@@ -85,6 +86,7 @@ jobs:
           manifest = Path("android/app/src/main/AndroidManifest.xml")
           xml = manifest.read_text()
           permissions = """    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
+              <uses-permission android:name="android.permission.READ_MEDIA_VISUAL_USER_SELECTED" />
               <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
           """
           if "android.permission.READ_MEDIA_IMAGES" not in xml:
