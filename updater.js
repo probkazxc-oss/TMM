@@ -140,5 +140,4 @@
       checkForUpdates({ silent: true });
     }
   });
-  checkForUpdates({ silent: true });
 })();
