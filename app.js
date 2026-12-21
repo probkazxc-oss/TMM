@@ -1785,6 +1785,28 @@ function updateNavUnreadBadge(total){
   badge.hidden=count===0;
   badge.setAttribute("aria-label",count+` непрочитанных сообщений`);
 }
+async function applyChatListMessageUpdate(message,onlyIfLast=false){
+  if(!message?.conversation_id||!currentUser)return false;
+  const userId=currentUser.id;
+  const items=await readTmmCache("chatLists",userId);
+  if(!Array.isArray(items))return false;
+  const index=items.findIndex(item=>item.conversation?.id===message.conversation_id);
+  if(index<0)return false;
+  const current=items[index];
+  const isLast=current.last?.id===message.id;
+  if(onlyIfLast&&!isLast)return true;
+  if(!onlyIfLast&&current.last?.created_at&&new Date(current.last.created_at)>new Date(message.created_at))return true;
+  const updated=[...items];
+  updated[index]={
+    ...current,
+    conversation:{...current.conversation,last_message_at:message.created_at||current.conversation.last_message_at},
+    last:{...current.last,...message}
+  };
+  updated.sort((a,b)=>new Date(b.last?.created_at||b.conversation.created_at)-new Date(a.last?.created_at||a.conversation.created_at));
+  await writeTmmCache("chatLists",userId,updated);
+  if(currentUser?.id===userId)renderChatRows(updated);
+  return true;
+}
 function renderChatRows(items,totalUnread=null){
   const total=totalUnread===null
     ?(items||[]).reduce((sum,item)=>sum+Math.max(0,Number(item.unreadCount)||0),0)
@@ -2144,14 +2166,14 @@ async function openConversation(conversation,peer,skipQueueRetry=false) {
         addMessageToView(message);
         cacheConversationMessage(message);
       }
-      refreshChats();
+      void applyChatListMessageUpdate(message);
     })
     .on("postgres_changes",{event:"UPDATE",schema:"public",table:"messages",filter:"conversation_id=eq."+conversation.id},payload=>{
       const updated=payload.new;
       applyMessageUpdate(updated);
       mergeAndWriteMessagesCache(conversation.id,[updated]);
       if(editTarget?.id===updated.id)editTarget={...editTarget,...updated};
-      refreshChats();
+      void applyChatListMessageUpdate(updated,true);
     })
     .on("postgres_changes",{event:"*",schema:"public",table:"message_reactions",filter:"conversation_id=eq."+conversation.id},payload=>{
       const reaction=payload.eventType==="DELETE"?payload.old:payload.new;
@@ -2393,7 +2415,7 @@ mediaSendButton?.addEventListener("click",async()=>{
     renderSelectedMedia();
   }
   mediaStatus.textContent=failed?("Отправлено: "+completed+" · Ошибок: "+failed):("Отправлено: "+completed+" · Сэкономлено "+formatBytes(totalSaved));
-  if(!failed){clearSelectedMedia();clearReplyTarget();refreshChats();}
+  if(!failed){clearSelectedMedia();clearReplyTarget();}
   else{mediaSendButton.disabled=false;mediaSendButton.textContent="Повторить отправку";}
   button.disabled=false;
 });
@@ -2440,8 +2462,9 @@ messageForm?.addEventListener("submit",async event=>{
     const row=messageList.querySelector(`[data-message-id="${pending.client_message_id}"]`);
     if(row){row.dataset.messageId=data.id;row._tmmMessage=data;row.querySelector(".message-meta").textContent=timeLabel(data.created_at)+(data.edited_at?" · изменено":"");}
     loadedMessages.set(data.id,true);
+    void applyChatListMessageUpdate(data);
   }
-  refreshChats();
+  if(error)refreshChats();
 });
 async function flushPendingMessages(){
   if(!sb||!currentUser||!navigator.onLine)return;
