@@ -1489,6 +1489,7 @@ async function setupInboxRealtime() {
     },async payload=>{
       if(sb!==client||currentUser?.id!==user.id)return;
       const peerId=payload.new?.id;
+      if(!peerId||peerId===user.id)return;
       refreshChats();
       if(peerId&&activePeer?.id===peerId&&activeConversation){
         refreshActivePeerStatus(peerId,activeConversation.id);
