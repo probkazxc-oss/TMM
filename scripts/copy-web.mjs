@@ -8,10 +8,15 @@ const files = [
   "native-gallery.js",
   "app.js",
   "manifest.webmanifest",
-  "sw.js"
+  "sw.js",
+  "app-version.js"
 ];
 
 await mkdir("www", { recursive: true });
+
+// Generate version metadata from package.json so the profile and APK share one source.
+const packageJson = JSON.parse(await (await import("node:fs/promises")).readFile("package.json", "utf8"));
+await (await import("node:fs/promises")).writeFile("www/app-version.json", JSON.stringify({ version: packageJson.version }, null, 2) + "\n");
 for (const file of files) {
   await copyFile(file, `www/${file}`);
 }
