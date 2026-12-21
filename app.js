@@ -37,7 +37,7 @@ function showScreen(name) {
   authScreen.classList.remove("active");
   screens.forEach(screen => screen.classList.toggle("active", screen.dataset.screen === name));
   navItems.forEach(item => item.classList.toggle("selected", item.dataset.go === name));
-  bottomNav.classList.add("visible");
+  bottomNav.classList.toggle("visible", name !== "conversation");
   navItems.forEach(item => item.classList.toggle("selected", item.dataset.go === (name === "conversation" ? "chats" : name)));
   window.scrollTo({ top: 0, behavior: "auto" });
 }
@@ -665,14 +665,32 @@ const contactSearch = document.getElementById("username-search");
 const contactResults = document.getElementById("contact-results");
 const chatList = document.getElementById("chat-list");
 const messageList = document.getElementById("message-list");
+let pinChatToLatest=false;
 function scrollMessageListToLatest(force=false){
   if(!messageList)return;
   const distance=messageList.scrollHeight-messageList.scrollTop-messageList.clientHeight;
-  if(!force&&distance>180)return;
+  if(!force&&!pinChatToLatest&&distance>180)return;
   requestAnimationFrame(()=>requestAnimationFrame(()=>{
     if(messageList.isConnected)messageList.scrollTop=messageList.scrollHeight;
   }));
 }
+function revealChatAtLatest(){
+  requestAnimationFrame(()=>requestAnimationFrame(()=>{
+    if(!messageList?.isConnected)return;
+    messageList.scrollTop=messageList.scrollHeight;
+    messageList.style.visibility="visible";
+    pinChatToLatest=true;
+  }));
+}
+messageList.addEventListener("wheel",event=>{if(event.deltaY<0)pinChatToLatest=false;},{passive:true});
+let chatTouchY=null;
+messageList.addEventListener("touchstart",event=>{chatTouchY=event.touches?.[0]?.clientY??null;},{passive:true});
+messageList.addEventListener("touchmove",event=>{
+  const y=event.touches?.[0]?.clientY;
+  if(chatTouchY!==null&&y!==undefined&&y>chatTouchY+3)pinChatToLatest=false;
+  chatTouchY=y??chatTouchY;
+},{passive:true});
+messageList.addEventListener("touchend",()=>{chatTouchY=null;},{passive:true});
 
 let hasMoreMessages=false,olderMessagesLoading=false;
 const olderMessagesButton=document.createElement("button");
@@ -1271,7 +1289,7 @@ function addMessageToView(message, options = {}) {
           image.alt=message.attachment.file_name||"Фотография";
           image.loading="lazy";
           image.addEventListener("click",event=>{event.stopPropagation();openImageViewer(image);});
-          image.addEventListener("load",()=>scrollMessageListToLatest(false),{once:true});
+          image.addEventListener("load",()=>scrollMessageListToLatest(pinChatToLatest),{once:true});
           const meta=existingRow.querySelector(".message-meta");
           existingRow.querySelector(".message-bubble")?.insertBefore(image,meta||null);
         }
@@ -1324,7 +1342,7 @@ function addMessageToView(message, options = {}) {
       event.stopPropagation();
       openImageViewer(image);
     });
-    image.addEventListener("load",()=>scrollMessageListToLatest(false),{once:true});
+    image.addEventListener("load",()=>scrollMessageListToLatest(pinChatToLatest),{once:true});
     bubble.append(image);
     setMessageImageSource(image,message);
   }
@@ -1874,7 +1892,7 @@ async function loadOlderMessages(){
   const oldestMessage=first?._tmmMessage;
   const oldest=oldestMessage?.created_at;
   if(!oldestMessage)return;
-  olderMessagesLoading=true;olderMessagesButton.disabled=true;olderMessagesButton.textContent="Загружаем…";
+  olderMessagesLoading=true;pinChatToLatest=false;olderMessagesButton.disabled=true;olderMessagesButton.textContent="Загружаем…";
   const client=sb,conversationId=activeConversation.id,userId=currentUser?.id;
   const oldHeight=messageList.scrollHeight,oldTop=messageList.scrollTop;
   try{
@@ -1964,6 +1982,8 @@ async function openConversation(conversation,peer,skipQueueRetry=false) {
   setAvatarElement(document.getElementById("conversation-avatar"),peer);
   refreshActivePeerStatus(peer.id,conversation.id);
   messageList.innerHTML="";
+  messageList.style.visibility="hidden";
+  pinChatToLatest=true;
   showScreen("conversation");
   const settingsPanel=document.getElementById("chat-settings-panel");
   const notificationsToggle=document.getElementById("chat-notifications-enabled");
@@ -1997,7 +2017,8 @@ async function openConversation(conversation,peer,skipQueueRetry=false) {
   });
   if(!client||!navigator.onLine){
     queuedMessages().filter(m=>m.conversation_id===conversation.id).forEach(m=>addMessageToView({...m,pending:true},{autoScroll:false}));
-    if(messageList.querySelector('.message-row'))scrollMessageListToLatest(true);
+    if(messageList.querySelector('.message-row'))revealChatAtLatest();
+    else messageList.style.visibility="visible";
     await settingsPromise.catch(()=>{});
     return;
   }
@@ -2005,6 +2026,7 @@ async function openConversation(conversation,peer,skipQueueRetry=false) {
     .eq("conversation_id",conversation.id).order("created_at",{ascending:false}).limit(50);
   if(error||client!==sb||currentUser?.id!==userId){
     if(!cachedMessages?.length)messageList.innerHTML='<p class="inline-error">Не удалось загрузить сообщения. Ранее сохранённая история, если она есть, остаётся доступной.</p>';
+    if(messageList.querySelector(".message-row"))revealChatAtLatest();else messageList.style.visibility="visible";
     await settingsPromise.catch(()=>{});return;
   }
   const messages=(data||[]).reverse();
@@ -2024,7 +2046,8 @@ async function openConversation(conversation,peer,skipQueueRetry=false) {
   await mergeAndWriteMessagesCache(conversation.id,completeMessages);
   completeMessages.forEach(message=>addMessageToView(message,{autoScroll:false}));
   queuedMessages().filter(m=>m.conversation_id===conversation.id).forEach(m=>addMessageToView({...m,pending:true},{autoScroll:false}));
-  if(messageList.querySelector('.message-row'))messageList.scrollTop=messageList.scrollHeight;
+  if(messageList.querySelector('.message-row'))revealChatAtLatest();
+  else messageList.style.visibility="visible";
   await loadMessageReactions(completeMessages,client,conversation.id);
   const [readResult]=await Promise.all([
     client.rpc("mark_tmm_conversation_read",{p_conversation_id:conversation.id}),

@@ -442,3 +442,8 @@ body[data-wallpaper="forest"] .media-picker-sheet>button .media-action-icon{back
 body[data-wallpaper="neon"] .media-picker-sheet>button .media-action-icon{background:rgba(49,217,242,.12);border-color:rgba(49,217,242,.4);color:#63e7fa}
 body[data-wallpaper="space"] .media-picker-sheet>button .media-action-icon{background:rgba(196,154,255,.14);border-color:rgba(196,154,255,.4);color:#d0b2ff}
 body[data-wallpaper="secret"] .media-picker-sheet>button .media-action-icon{background:rgba(210,174,124,.14);border-color:rgba(210,174,124,.4);color:#dfbf95}
+
+/* Full-height chat: hide tab navigation and give the message list the recovered space. */
+.view.conversation-open{padding:10px 16px 0;}
+.view.conversation-open .message-list{overscroll-behavior:contain;overflow-y:auto;}
+.view.conversation-open .message-composer{flex:0 0 auto;position:sticky;bottom:0;z-index:4;padding-bottom:calc(4px + var(--safe-bottom));background:var(--bg);}
