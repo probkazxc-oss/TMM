@@ -2157,55 +2157,114 @@ document.getElementById("enable-notifications")?.addEventListener("click",async(
   }
 });
 const photoInput=document.getElementById("photo-input");
-document.getElementById("attach-photo")?.addEventListener("click",()=>photoInput?.click());
+const cameraPhotoInput=document.getElementById("camera-photo-input");
+const fileInput=document.getElementById("file-input");
+const mediaPicker=document.getElementById("media-picker");
+const mediaTray=document.getElementById("media-selection-tray");
+const mediaItems=document.getElementById("media-selection-items");
+const mediaTitle=document.getElementById("media-selection-title");
+const mediaStatus=document.getElementById("media-selection-status");
+const mediaSendButton=document.getElementById("media-send-button");
+let selectedMediaFiles=[];
+function openMediaPicker(){if(mediaPicker)mediaPicker.hidden=false;}
+function closeMediaPicker(){if(mediaPicker)mediaPicker.hidden=true;}
+document.getElementById("attach-photo")?.addEventListener("click",openMediaPicker);
+mediaPicker?.addEventListener("click",event=>{
+  if(event.target===mediaPicker){closeMediaPicker();return;}
+  const action=event.target.closest("[data-media-action]")?.dataset.mediaAction;
+  if(!action)return;
+  closeMediaPicker();
+  if(action==="gallery")photoInput?.click();
+  if(action==="camera")cameraPhotoInput?.click();
+  if(action==="files")fileInput?.click();
+});
+function clearSelectedMedia(){
+  selectedMediaFiles.forEach(item=>{if(item.previewUrl)URL.revokeObjectURL(item.previewUrl);});
+  selectedMediaFiles=[];
+  renderSelectedMedia();
+}
+document.getElementById("media-selection-clear")?.addEventListener("click",clearSelectedMedia);
+function renderSelectedMedia(){
+  if(!mediaTray||!mediaItems)return;
+  mediaTray.hidden=selectedMediaFiles.length===0;
+  mediaItems.replaceChildren();
+  mediaTitle.textContent="Выбрано: "+selectedMediaFiles.length;
+  mediaSendButton.disabled=!selectedMediaFiles.length||selectedMediaFiles.some(item=>item.status==="processing"||item.status==="uploading");
+  selectedMediaFiles.forEach((item,index)=>{
+    const card=document.createElement("div");card.className="media-preview-card";
+    if(item.previewUrl){const image=document.createElement("img");image.src=item.previewUrl;image.alt=item.file.name;card.append(image);}
+    else{const icon=document.createElement("div");icon.className="media-file-icon";icon.textContent="▤";card.append(icon);}
+    const details=document.createElement("div");details.className="media-preview-details";
+    const name=document.createElement("b");name.textContent=item.file.name||"Файл";
+    const status=document.createElement("span");status.textContent=item.statusText||formatBytes(item.file.size);
+    details.append(name,status);card.append(details);
+    const remove=document.createElement("button");remove.type="button";remove.className="media-preview-remove";remove.textContent="×";remove.setAttribute("aria-label","Убрать вложение");
+    remove.disabled=item.status==="processing"||item.status==="uploading";
+    remove.addEventListener("click",()=>{if(item.previewUrl)URL.revokeObjectURL(item.previewUrl);selectedMediaFiles.splice(index,1);renderSelectedMedia();});
+    card.append(remove);mediaItems.append(card);
+  });
+}
+function formatBytes(bytes){
+  if(!Number.isFinite(bytes))return "";
+  return bytes<1024?bytes+" Б":bytes<1024*1024?(bytes/1024).toFixed(1)+" КБ":(bytes/1024/1024).toFixed(2)+" МБ";
+}
+function addSelectedFiles(files){
+  const accepted=[...files].filter(file=>file.type.startsWith("image/")||file.type);
+  accepted.forEach(file=>{
+    const isImage=file.type.startsWith("image/");
+    selectedMediaFiles.push({file,previewUrl:isImage?URL.createObjectURL(file):null,status:"ready",statusText:formatBytes(file.size)});
+  });
+  mediaStatus.textContent=accepted.length?"Проверь вложения и нажми «Отправить фото».":"Не удалось выбрать файлы.";
+  renderSelectedMedia();
+}
+[photoInput,cameraPhotoInput,fileInput].forEach(input=>input?.addEventListener("change",()=>{
+  if(input.files?.length)addSelectedFiles(input.files);
+  input.value="";
+}));
 async function preparePhoto(file){
   const optimizer=window.TMMImageOptimizer;
-  if(!optimizer?.optimize){
-    throw new Error("TMM Image Optimizer не загрузился. Фотография не отправлена.");
-  }
-  const result=await optimizer.optimize(file);
-  // The original File is used only for a valid no-savings result; processing errors throw above.
-  return result.blob;
+  if(!optimizer?.optimize)throw new Error("TMM Image Optimizer не загрузился. Фотография не отправлена.");
+  return optimizer.optimize(file);
 }
-photoInput?.addEventListener("change",async()=>{
-  const file=photoInput.files?.[0];
-  photoInput.value="";
-  if(!file||!activeConversation||!currentUser)return;
+async function uploadSelectedImage(item){
+  const file=item.file;
+  if(!activeConversation||!currentUser)throw new Error("Чат уже закрыт.");
+  item.status="processing";item.statusText="Оптимизация…";renderSelectedMedia();
+  const result=await preparePhoto(file);
+  const prepared=result.blob;
+  item.status="uploading";item.statusText="Загрузка… "+formatBytes(prepared.size);renderSelectedMedia();
+  const extension=prepared.type==="image/png"?"png":prepared.type==="image/webp"?"webp":"jpg";
+  const conversationId=activeConversation.id,userId=currentUser.id,client=sb;
+  const path=conversationId+"/"+userId+"/"+crypto.randomUUID()+"."+extension;
+  const {error:uploadError}=await client.storage.from("chat-attachments").upload(path,prepared,{contentType:prepared.type||"image/jpeg",upsert:false});
+  if(uploadError)throw uploadError;
+  const reply=replyTarget?{reply_to_message_id:replyTarget.id,reply_to_body:replyTarget.message_type==="image"?"Фотография":(replyTarget.body||"Сообщение"),reply_to_sender_id:replyTarget.sender_id,reply_to_message_type:replyTarget.message_type}:{};
+  const pending={client_message_id:crypto.randomUUID(),conversation_id:conversationId,sender_id:userId,body:null,message_type:"image",created_at:new Date().toISOString(),...reply};
+  const {data:message,error:messageError}=await client.from("messages").insert(pending).select().single();
+  if(messageError){await client.storage.from("chat-attachments").remove([path]);throw messageError;}
+  const {data:attachment,error:attachmentError}=await client.from("message_attachments").insert({message_id:message.id,conversation_id:conversationId,uploader_id:userId,storage_path:path,file_name:file.name||("photo."+extension),mime_type:prepared.type||file.type,byte_size:prepared.size||file.size}).select().single();
+  if(attachmentError){await client.from("messages").delete().eq("id",message.id);await client.storage.from("chat-attachments").remove([path]);throw attachmentError;}
+  const cacheKey=attachmentCacheKey(userId,message.id);
+  attachmentBlobCache.set(cacheKey,prepared);
+  await writeTmmCache("attachments",cacheKey,prepared);
+  if(activeConversation?.id===conversationId&&currentUser?.id===userId)addMessageToView({...message,attachment});
+  return {original:file.size,optimized:prepared.size};
+}
+mediaSendButton?.addEventListener("click",async()=>{
+  if(!activeConversation||!currentUser||!selectedMediaFiles.length)return;
   const button=document.getElementById("attach-photo");
-  button.disabled=true;
-  try{
-    const prepared=await preparePhoto(file);
-    const extension=prepared.type==="image/png"?"png":prepared.type==="image/webp"?"webp":"jpg";
-    const path=activeConversation.id+"/"+currentUser.id+"/"+crypto.randomUUID()+"."+extension;
-    const {error:uploadError}=await sb.storage.from("chat-attachments").upload(path,prepared,{
-      contentType:prepared.type||"image/jpeg",upsert:false
-    });
-    if(uploadError)throw uploadError;
-    const reply=replyTarget?{reply_to_message_id:replyTarget.id,reply_to_body:replyTarget.message_type==="image"?"Фотография":(replyTarget.body||"Сообщение"),reply_to_sender_id:replyTarget.sender_id,reply_to_message_type:replyTarget.message_type}:{};
-    const pending={client_message_id:crypto.randomUUID(),conversation_id:activeConversation.id,sender_id:currentUser.id,body:null,message_type:"image",created_at:new Date().toISOString(),...reply};
-    const {data:message,error:messageError}=await sb.from("messages").insert(pending).select().single();
-    if(messageError){
-      await sb.storage.from("chat-attachments").remove([path]);
-      throw messageError;
-    }
-    const {data:attachment,error:attachmentError}=await sb.from("message_attachments").insert({
-      message_id:message.id,conversation_id:activeConversation.id,uploader_id:currentUser.id,
-      storage_path:path,file_name:file.name||("photo."+extension),mime_type:prepared.type||file.type,byte_size:prepared.size||file.size
-    }).select().single();
-    if(attachmentError){
-      await sb.from("messages").delete().eq("id",message.id);
-      await sb.storage.from("chat-attachments").remove([path]);
-      throw attachmentError;
-    }
-    const photoCacheKey=attachmentCacheKey(currentUser.id,message.id);
-    attachmentBlobCache.set(photoCacheKey,prepared);
-    await writeTmmCache("attachments",photoCacheKey,prepared);
-    addMessageToView({...message,attachment});
-    clearReplyTarget();
-    refreshChats();
-  }catch(error){
-    window.alert(error?.message||"Не удалось отправить фотографию.");
-  }finally{button.disabled=false;}
+  button.disabled=true;mediaSendButton.disabled=true;
+  let completed=0,failed=0,totalSaved=0;
+  const batch=[...selectedMediaFiles];
+  for(const item of batch){
+    try{const result=await uploadSelectedImage(item);completed++;totalSaved+=Math.max(0,result.original-result.optimized);item.status="done";item.statusText="Отправлено · "+formatBytes(result.optimized);}
+    catch(error){failed++;item.status="error";item.statusText=error?.message||"Ошибка отправки";}
+    renderSelectedMedia();
+  }
+  mediaStatus.textContent=failed?("Отправлено: "+completed+" · Ошибок: "+failed):("Отправлено: "+completed+" · Сэкономлено "+formatBytes(totalSaved));
+  if(!failed){clearSelectedMedia();clearReplyTarget();refreshChats();}
+  else{mediaSendButton.disabled=false;mediaSendButton.textContent="Повторить отправку";}
+  button.disabled=false;
 });
 messageForm?.addEventListener("submit",async event=>{
   event.preventDefault();
