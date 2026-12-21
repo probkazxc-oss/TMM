@@ -7,7 +7,6 @@
 
   const QUALITY = 0.90;
   const QUALITY_PERCENT = 90;
-  const MAX_DIMENSION = 1600;
   const MAX_INPUT_BYTES = 20 * 1024 * 1024;
   const SUPPORTED_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
   const PREFIX = "TMM Image Optimizer: ";
@@ -63,9 +62,9 @@
         fail("Не удалось определить размеры фотографии.");
       }
 
-      const scale = Math.min(1, MAX_DIMENSION / Math.max(sourceWidth, sourceHeight));
-      const outputWidth = Math.max(1, Math.round(sourceWidth * scale));
-      const outputHeight = Math.max(1, Math.round(sourceHeight * scale));
+      // Preserve the full source resolution. The optimizer changes encoding only.
+      const outputWidth = sourceWidth;
+      const outputHeight = sourceHeight;
 
       canvas = root.document.createElement("canvas");
       canvas.width = outputWidth;
@@ -131,7 +130,6 @@
   root.TMMImageOptimizer = Object.freeze({
     optimize,
     quality: QUALITY_PERCENT,
-    maxDimension: MAX_DIMENSION,
     maxInputBytes: MAX_INPUT_BYTES
   });
 })(typeof window !== "undefined" ? window : globalThis);
