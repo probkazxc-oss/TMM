@@ -19,6 +19,7 @@ on:
       - "push.js"
       - "assets/wallpapers/**"
       - "native-gallery.js"
+      - "native-gallery-bridge.js"
       - "native/**"
       - "google-services.json"
       - ".github/workflows/build-android-apk.yml"

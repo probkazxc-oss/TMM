@@ -16,6 +16,9 @@ for (const file of files) {
   await copyFile(file, `www/${file}`);
 }
 
+// Bundle the native TMM gallery plugin proxy for Capacitor 8.
+await build({ entryPoints: ["native-gallery-bridge.js"], outfile: "www/native-gallery-bridge.js", bundle: true, format: "iife", platform: "browser", target: ["es2020"] });
+
 // Bundle the native Capacitor Push Notifications bridge for the static WebView app.
 await build({
   entryPoints: ["push.js"],
