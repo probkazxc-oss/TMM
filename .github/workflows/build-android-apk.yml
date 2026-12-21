@@ -4,11 +4,13 @@ name: Build TMM Android APK
 on:
   workflow_dispatch:
   push:
-    branches: [main, feature/settings-and-presence-2026-12-19, fix/chat-history-cache-scroll-2026-12-21]
+    branches: [main, feature/settings-and-presence-2026-12-19, fix/chat-history-cache-scroll-2026-12-21, feature/image-optimizer-90-2026-12-21]
     paths:
       - "index.html"
       - "styles.css"
       - "app.js"
+      - "image-optimizer.js"
+      - "tests/**"
       - "manifest.webmanifest"
       - "sw.js"
       - "package.json"
@@ -44,8 +46,11 @@ jobs:
       - name: Build web assets
         run: npm run build
 
-      - name: Validate JavaScript syntax
-        run: node --check app.js
+      - name: Validate JavaScript syntax and optimizer tests
+        run: |
+          node --check app.js
+          node --check image-optimizer.js
+          npm test
 
       - name: Add Android platform
         run: npx cap add android
