@@ -9,7 +9,8 @@ const files = [
   "app.js",
   "manifest.webmanifest",
   "sw.js",
-  "app-version.js"
+  "app-version.js",
+  "updater.js"
 ];
 
 await mkdir("www", { recursive: true });
@@ -20,6 +21,9 @@ await (await import("node:fs/promises")).writeFile("www/app-version.json", JSON.
 for (const file of files) {
   await copyFile(file, `www/${file}`);
 }
+
+// Bundle the native TMM updater plugin proxy for Capacitor 8.
+await build({ entryPoints: ["native-updater-bridge.js"], outfile: "www/native-updater-bridge.js", bundle: true, format: "iife", platform: "browser", target: ["es2020"] });
 
 // Bundle the native TMM gallery plugin proxy for Capacitor 8.
 await build({ entryPoints: ["native-gallery-bridge.js"], outfile: "www/native-gallery-bridge.js", bundle: true, format: "iife", platform: "browser", target: ["es2020"] });
