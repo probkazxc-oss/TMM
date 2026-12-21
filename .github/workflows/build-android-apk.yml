@@ -4,7 +4,7 @@ name: Build TMM Android APK
 on:
   workflow_dispatch:
   push:
-    branches: [main, feature/settings-and-presence-2026-12-19, fix/chat-history-cache-scroll-2026-12-21, feature/image-optimizer-90-2026-12-21, feature/image-optimizer-85-2026-12-21, feature/image-optimizer-80-2026-12-21, feature/media-composer-and-chat-scroll-2026-12-21, fix/chat-composer-visible-2026-12-21, feature/native-gallery-gold-wallpaper-2026-12-21, fix/chat-latest-gallery-nav-2026-12-21]
+    branches: [main, feature/settings-and-presence-2026-12-19, fix/chat-history-cache-scroll-2026-12-21, feature/image-optimizer-90-2026-12-21, feature/image-optimizer-85-2026-12-21, feature/image-optimizer-80-2026-12-21, feature/media-composer-and-chat-scroll-2026-12-21, fix/chat-composer-visible-2026-12-21, feature/native-gallery-gold-wallpaper-2026-12-21, fix/chat-latest-gallery-nav-2026-12-21, perf/reduce-supabase-request-amplification-2026-12-21]
     paths:
       - "index.html"
       - "styles.css"
