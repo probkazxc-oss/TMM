@@ -11,6 +11,7 @@
   let update = null;
   let installPermissionPending = false;
   let progressListener = null;
+  let checkInFlight = false;
 
   function status(message, error = false) {
     if (!statusEl) return;
@@ -43,11 +44,13 @@
 
   async function checkForUpdates(options = {}) {
     const silent = options.silent !== false;
+    if (checkInFlight) return;
     if (!window.TMMUpdater?.getAppInfo) {
       status("Проверка обновлений доступна в установленной Android-версии.");
       if (checkButton) checkButton.disabled = false;
       return;
     }
+    checkInFlight = true;
     if (checkButton) checkButton.disabled = true;
     if (!silent) status("Проверяем наличие обновлений…");
     try {
@@ -81,6 +84,7 @@
     } catch (error) {
       status(error?.message || "Не удалось проверить обновления.", true);
     } finally {
+      checkInFlight = false;
       if (checkButton) checkButton.disabled = false;
     }
   }
@@ -131,11 +135,10 @@
 
   checkButton?.addEventListener("click", () => checkForUpdates({ silent: false }));
   installButton?.addEventListener("click", beginInstall);
-  document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState !== "visible") return;
-    if (installPermissionPending) status("Если разрешение уже включено, нажми «Продолжить установку».");
-    else checkForUpdates({ silent: true });
+  window.addEventListener("tmm:screen-change", event => {
+    if (event.detail?.screen === "profile" && !installPermissionPending) {
+      checkForUpdates({ silent: true });
+    }
   });
-  window.setInterval(() => { if (document.visibilityState === "visible" && !installPermissionPending) checkForUpdates({ silent: true }); }, 6 * 60 * 60 * 1000);
   checkForUpdates({ silent: true });
 })();
