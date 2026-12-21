@@ -5,6 +5,7 @@ const files = [
   "index.html",
   "styles.css",
   "image-optimizer.js",
+  "native-gallery.js",
   "app.js",
   "manifest.webmanifest",
   "sw.js"
