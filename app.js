@@ -2164,6 +2164,7 @@ async function preparePhoto(file){
     throw new Error("TMM Image Optimizer не загрузился. Фотография не отправлена.");
   }
   const result=await optimizer.optimize(file);
+  // The original File is used only for a valid no-savings result; processing errors throw above.
   return result.blob;
 }
 photoInput?.addEventListener("change",async()=>{
