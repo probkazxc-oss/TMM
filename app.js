@@ -1754,7 +1754,6 @@ async function startConversation(peerId) {
   }
   await sb.from("contacts").upsert({user_id:currentUser.id,contact_user_id:peerId},{onConflict:"user_id,contact_user_id",ignoreDuplicates:true});
   await openConversation(conversation,peer);
-  await refreshChats();
 }
 function updateNavUnreadBadge(total){
   const badge=document.getElementById("nav-unread-count");
@@ -2028,7 +2027,6 @@ async function openConversation(conversation,peer,skipQueueRetry=false) {
   document.getElementById("conversation-name").textContent=peer.display_name||peer.username;
   document.getElementById("conversation-status").textContent=peer.status||"Не в сети";
   setAvatarElement(document.getElementById("conversation-avatar"),peer);
-  refreshActivePeerStatus(peer.id,conversation.id);
   messageList.innerHTML="";
   messageList.style.visibility="hidden";
   pinChatToLatest=true;
