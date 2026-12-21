@@ -1462,6 +1462,28 @@ async function saveChatSetting(field,value) {
   }
   chatNotificationSettingsCache.set(cacheKey,updated);
 }
+const unreadCountsCache=new Map();
+const unreadCountsPromises=new Map();
+async function fetchTmmUnreadCounts(client,userId){
+  const cached=unreadCountsCache.get(userId);
+  if(cached&&Date.now()-cached.at<2500)return {data:cached.data,error:null};
+  const pending=unreadCountsPromises.get(userId);
+  if(pending)return pending;
+  const task=client.rpc("get_tmm_unread_counts").then(result=>{
+    if(!result.error&&client===sb&&currentUser?.id===userId){
+      unreadCountsCache.set(userId,{data:result.data||[],at:Date.now()});
+    }
+    return result;
+  }).finally(()=>{
+    if(unreadCountsPromises.get(userId)===task)unreadCountsPromises.delete(userId);
+  });
+  unreadCountsPromises.set(userId,task);
+  return task;
+}
+function invalidateTmmUnreadCounts(userId=currentUser?.id){
+  if(userId)unreadCountsCache.delete(userId);
+}
+
 async function notifyIncomingMessage(message) {
   if(!message || message.sender_id===currentUser?.id) return;
   const viewingConversation=activeConversation?.id===message.conversation_id
@@ -1474,7 +1496,7 @@ async function notifyIncomingMessage(message) {
   if(!client||!user)return;
   const [{data:peer},{data:counts,error:countError}]=await Promise.all([
     client.from("profile_directory").select("display_name,username").eq("id",message.sender_id).maybeSingle(),
-    client.rpc("get_tmm_unread_counts")
+    fetchTmmUnreadCounts(client,user.id)
   ]);
   if(client!==sb||currentUser?.id!==user.id)return;
   if(countError)console.warn("TMM unread notification count failed:",countError.message);
@@ -1805,7 +1827,7 @@ async function refreshChatsNow(options={}){
   let [{data:peers,error:peersError},{data:messages},{data:unreadRows,error:unreadError}]=await Promise.all([
     client.from("profile_directory").select("id,username,display_name,avatar_path,status,last_seen_at").in("id",peerIds),
     client.from("messages").select("id,conversation_id,sender_id,body,message_type,created_at").in("conversation_id",conversations.map(c=>c.id)).order("created_at",{ascending:false}).limit(100),
-    client.rpc("get_tmm_unread_counts")
+    fetchTmmUnreadCounts(client,userId)
   ]);
   if(unreadError)console.warn("TMM unread counts load failed:",unreadError.message);
   const unreadMap=new Map((unreadRows||[]).map(row=>[row.conversation_id,Number(row.unread_count)||0]));
@@ -2100,6 +2122,7 @@ async function openConversation(conversation,peer,skipQueueRetry=false) {
     settingsPromise
   ]);
   if(readResult?.error)console.warn("TMM conversation read mark failed:",readResult.error.message);
+  else invalidateTmmUnreadCounts(userId);
   await refreshChats();
   if(messageChannel) await sb.removeChannel(messageChannel);
   messageChannel=sb.channel("tmm-chat-"+conversation.id)
