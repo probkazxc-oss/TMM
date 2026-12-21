@@ -2209,7 +2209,7 @@ mediaPicker?.addEventListener("click",event=>{
   const action=event.target.closest("[data-media-action]")?.dataset.mediaAction;
   if(!action)return;
   closeMediaPicker();
-  if(action==="gallery")photoInput?.click();
+  if(action==="gallery"){if(window.TMMNativeGallery?.isAvailable())window.TMMNativeGallery.open(addSelectedFiles);else photoInput?.click();}
   if(action==="camera")cameraPhotoInput?.click();
   if(action==="files")fileInput?.click();
 });
