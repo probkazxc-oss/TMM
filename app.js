@@ -665,6 +665,15 @@ const contactSearch = document.getElementById("username-search");
 const contactResults = document.getElementById("contact-results");
 const chatList = document.getElementById("chat-list");
 const messageList = document.getElementById("message-list");
+function scrollMessageListToLatest(force=false){
+  if(!messageList)return;
+  const distance=messageList.scrollHeight-messageList.scrollTop-messageList.clientHeight;
+  if(!force&&distance>180)return;
+  requestAnimationFrame(()=>requestAnimationFrame(()=>{
+    if(messageList.isConnected)messageList.scrollTop=messageList.scrollHeight;
+  }));
+}
+
 let hasMoreMessages=false,olderMessagesLoading=false;
 const olderMessagesButton=document.createElement("button");
 olderMessagesButton.type="button";olderMessagesButton.className="load-older-messages";olderMessagesButton.textContent="Загрузить предыдущие сообщения";olderMessagesButton.hidden=true;
@@ -1262,6 +1271,7 @@ function addMessageToView(message, options = {}) {
           image.alt=message.attachment.file_name||"Фотография";
           image.loading="lazy";
           image.addEventListener("click",event=>{event.stopPropagation();openImageViewer(image);});
+          image.addEventListener("load",()=>scrollMessageListToLatest(false),{once:true});
           const meta=existingRow.querySelector(".message-meta");
           existingRow.querySelector(".message-bubble")?.insertBefore(image,meta||null);
         }
@@ -1305,6 +1315,7 @@ function addMessageToView(message, options = {}) {
       event.stopPropagation();
       openImageViewer(image);
     });
+    image.addEventListener("load",()=>scrollMessageListToLatest(false),{once:true});
     bubble.append(image);
     setMessageImageSource(image,message);
   }
@@ -1321,7 +1332,7 @@ function addMessageToView(message, options = {}) {
   row.append(bubble);
   messageList.append(row);
   renderMessageReactions(row);
-  if(options.autoScroll!==false&&own)messageList.scrollTop=messageList.scrollHeight;
+  if(options.autoScroll!==false&&own)scrollMessageListToLatest(true);
 }
 async function markIncomingReceipts(messages, markRead = false) {
   if (!sb || !currentUser || !messages?.length) return;
@@ -1962,7 +1973,7 @@ async function openConversation(conversation,peer,skipQueueRetry=false) {
   });
   if(!client||!navigator.onLine){
     queuedMessages().filter(m=>m.conversation_id===conversation.id).forEach(m=>addMessageToView({...m,pending:true},{autoScroll:false}));
-    if(messageList.querySelector('.message-row'))messageList.scrollTop=messageList.scrollHeight;
+    if(messageList.querySelector('.message-row'))scrollMessageListToLatest(true);
     await settingsPromise.catch(()=>{});
     return;
   }
