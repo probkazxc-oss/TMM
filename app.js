@@ -1124,7 +1124,6 @@ function isMessageBeforeCursor(message,cursor){
   const timeDifference=new Date(message.created_at).getTime()-new Date(cursor.created_at).getTime();
   return timeDifference<0||(timeDifference===0&&String(message.id||"")<String(cursor.id||""));
 }
-const historyBackfillPromises=new Map();
 function replyAuthorName(senderId){
   if(senderId&&senderId===currentUser?.id)return currentProfile?.display_name||currentProfile?.username||"Вы";
   return activePeer?.display_name||activePeer?.username||"Собеседник";
@@ -1928,55 +1927,6 @@ async function deleteMessage(message,row,button){
   return true;
 }
 
-async function syncConversationHistory(client,conversationId,userId){
-  const key=messageCacheKey(conversationId);
-  if(historyBackfillPromises.has(key))return historyBackfillPromises.get(key);
-  if(await readTmmCache("chatLists",historyCompleteKey(conversationId)))return;
-  const task=(async()=>{
-    try{
-      const initialCache=await readTmmCache("messages",key)||[];
-      let cursor=initialCache.length?initialCache[0]:null;
-      if(!cursor)return;
-      while(cursor&&navigator.onLine&&client===sb&&currentUser?.id===userId){
-        let query=client.from("messages")
-          .select("id,client_message_id,conversation_id,sender_id,body,message_type,created_at,edited_at,reply_to_message_id,reply_to_body,reply_to_sender_id,reply_to_message_type")
-          .eq("conversation_id",conversationId)
-          .order("created_at",{ascending:false}).order("id",{ascending:false}).limit(100);
-        query=query.or("created_at.lt."+cursor.created_at+",and(created_at.eq."+cursor.created_at+",id.lt."+cursor.id+")");
-        const {data,error}=await query;
-        if(error)throw error;
-        if(client!==sb||currentUser?.id!==userId)return;
-        const batch=data||[];
-        if(!batch.length)break;
-        const imageIds=batch.filter(item=>item.message_type==="image").map(item=>item.id);
-        const attachments=imageIds.length
-          ?await client.from("message_attachments").select("message_id,storage_path,file_name,mime_type,byte_size").in("message_id",imageIds)
-          :{data:[]};
-        if(attachments.error)throw attachments.error;
-        const attachmentMap=new Map((attachments.data||[]).map(item=>[item.message_id,item]));
-        const complete=batch.map(item=>({...item,attachment:attachmentMap.get(item.id)||null}));
-        const saved=await mergeAndWriteMessagesCache(conversationId,complete);
-        if(!saved)throw new Error("Не удалось сохранить полную историю на устройстве");
-        cursor=batch[batch.length-1];
-        if(batch.length<100)break;
-      }
-      if(client===sb&&currentUser?.id===userId&&navigator.onLine){
-        await writeTmmCache("chatLists",historyCompleteKey(conversationId),true);
-        if(activeConversation?.id===conversationId){
-          const oldestVisible=messageList.querySelector(".message-row")?._tmmMessage?.created_at;
-          if(!oldestVisible)olderMessagesButton.hidden=true;
-          else{
-            const allMessages=await readTmmCache("messages",key)||[];
-            olderMessagesButton.hidden=!allMessages.some(item=>new Date(item.created_at)<new Date(oldestVisible));
-          }
-        }
-      }
-    }finally{historyBackfillPromises.delete(key);}
-  })();
-  historyBackfillPromises.set(key,task);
-  return task;
-}
-
 async function loadOlderMessages(){
   if(olderMessagesLoading||!hasMoreMessages||!activeConversation)return;
   const first=messageList.querySelector(".message-row");
@@ -2226,7 +2176,6 @@ async function openConversation(conversation,peer,skipQueueRetry=false) {
       }else typingChannelReady=false;
     });
   if(!skipQueueRetry)await flushPendingMessages();
-  syncConversationHistory(client,conversation.id,userId).catch(error=>console.warn("TMM full history sync failed:",error?.message||error));
 }
 window.addEventListener("tmm-native-push-open",async event=>{
   const data=event.detail||{};
