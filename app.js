@@ -1277,6 +1277,15 @@ function addMessageToView(message, options = {}) {
         }
         setMessageImageSource(image,existingRow._tmmMessage);
       }
+      if(message.message_type==="file"&&message.attachment?.storage_path&&!existingRow.querySelector(".message-file-link")){
+        const link=document.createElement("button");link.type="button";link.className="message-file-link";
+        link.textContent="▤  "+(message.attachment.file_name||"Скачать файл")+" · "+formatBytes(Number(message.attachment.byte_size)||0);
+        link.addEventListener("click",async()=>{
+          try{const {data,error}=await sb.storage.from("chat-attachments").createSignedUrl(message.attachment.storage_path,3600);if(error||!data?.signedUrl)throw error||new Error("Не удалось получить ссылку на файл.");window.open(data.signedUrl,"_blank","noopener");}
+          catch(error){window.alert(error?.message||"Не удалось открыть файл.");}
+        });
+        existingRow.querySelector(".message-bubble")?.insertBefore(link,existingRow.querySelector(".message-meta")||null);
+      }
       const meta=existingRow.querySelector(".message-meta");
       if(meta)meta.textContent=timeLabel(message.created_at)+(message.edited_at?" · изменено":"")+(message.pending?" · отправляется":existingRow.classList.contains("outgoing")?" · "+receiptLabel(message.receipt):"");
     }
@@ -1318,6 +1327,21 @@ function addMessageToView(message, options = {}) {
     image.addEventListener("load",()=>scrollMessageListToLatest(false),{once:true});
     bubble.append(image);
     setMessageImageSource(image,message);
+  }
+  if(message.message_type==="file"&&message.attachment?.storage_path){
+    const fileLink=document.createElement("button");
+    fileLink.type="button";fileLink.className="message-file-link";
+    fileLink.textContent="▤  "+(message.attachment.file_name||"Скачать файл")+" · "+formatBytes(Number(message.attachment.byte_size)||0);
+    fileLink.addEventListener("click",async()=>{
+      fileLink.disabled=true;
+      try{
+        const {data,error}=await sb.storage.from("chat-attachments").createSignedUrl(message.attachment.storage_path,3600);
+        if(error||!data?.signedUrl)throw error||new Error("Не удалось получить ссылку на файл.");
+        window.open(data.signedUrl,"_blank","noopener");
+      }catch(error){window.alert(error?.message||"Не удалось открыть файл.");}
+      finally{fileLink.disabled=false;}
+    });
+    bubble.append(fileLink);
   }
   if (message.body) {
     const body = document.createElement("div");
@@ -2012,7 +2036,7 @@ async function openConversation(conversation,peer,skipQueueRetry=false) {
   messageChannel=sb.channel("tmm-chat-"+conversation.id)
     .on("postgres_changes",{event:"INSERT",schema:"public",table:"messages",filter:"conversation_id=eq."+conversation.id},async payload=>{
       const message=payload.new;
-      if(message.message_type==="image"){
+      if(message.message_type==="image"||message.message_type==="file"){
         let attachment=null;
         for(let attempt=0;attempt<4&&!attachment;attempt++){
           if(attempt) await new Promise(resolve=>window.setTimeout(resolve,180));
@@ -2241,16 +2265,17 @@ async function uploadSelectedImage(item){
   const file=item.file;
   if(!activeConversation||!currentUser)throw new Error("Чат уже закрыт.");
   item.status="processing";item.statusText="Оптимизация…";renderSelectedMedia();
-  const result=await preparePhoto(file);
+  const isImage=file.type.startsWith("image/");
+  const result=isImage?await preparePhoto(file):{blob:file};
   const prepared=result.blob;
   item.status="uploading";item.statusText="Загрузка… "+formatBytes(prepared.size);renderSelectedMedia();
-  const extension=prepared.type==="image/png"?"png":prepared.type==="image/webp"?"webp":"jpg";
+  const extension=prepared.type==="image/png"?"png":prepared.type==="image/webp"?"webp":prepared.type==="image/jpeg"?"jpg":"bin";
   const conversationId=activeConversation.id,userId=currentUser.id,client=sb;
   const path=conversationId+"/"+userId+"/"+crypto.randomUUID()+"."+extension;
   const {error:uploadError}=await client.storage.from("chat-attachments").upload(path,prepared,{contentType:prepared.type||"image/jpeg",upsert:false});
   if(uploadError)throw uploadError;
   const reply=replyTarget?{reply_to_message_id:replyTarget.id,reply_to_body:replyTarget.message_type==="image"?"Фотография":(replyTarget.body||"Сообщение"),reply_to_sender_id:replyTarget.sender_id,reply_to_message_type:replyTarget.message_type}:{};
-  const pending={client_message_id:crypto.randomUUID(),conversation_id:conversationId,sender_id:userId,body:null,message_type:"image",created_at:new Date().toISOString(),...reply};
+  const pending={client_message_id:crypto.randomUUID(),conversation_id:conversationId,sender_id:userId,body:null,message_type:isImage?"image":"file",created_at:new Date().toISOString(),...reply};
   const {data:message,error:messageError}=await client.from("messages").insert(pending).select().single();
   if(messageError){await client.storage.from("chat-attachments").remove([path]);throw messageError;}
   const {data:attachment,error:attachmentError}=await client.from("message_attachments").insert({message_id:message.id,conversation_id:conversationId,uploader_id:userId,storage_path:path,file_name:file.name||("photo."+extension),mime_type:prepared.type||file.type,byte_size:prepared.size||file.size}).select().single();
