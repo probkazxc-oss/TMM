@@ -4,6 +4,7 @@ import { build } from "esbuild";
 const files = [
   "index.html",
   "styles.css",
+  "image-optimizer.js",
   "app.js",
   "manifest.webmanifest",
   "sw.js"
