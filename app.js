@@ -2174,7 +2174,7 @@ photoInput?.addEventListener("change",async()=>{
   button.disabled=true;
   try{
     const prepared=await preparePhoto(file);
-    const extension=prepared.type==="image/png"?"png":"jpg";
+    const extension=prepared.type==="image/png"?"png":prepared.type==="image/webp"?"webp":"jpg";
     const path=activeConversation.id+"/"+currentUser.id+"/"+crypto.randomUUID()+"."+extension;
     const {error:uploadError}=await sb.storage.from("chat-attachments").upload(path,prepared,{
       contentType:prepared.type||"image/jpeg",upsert:false
