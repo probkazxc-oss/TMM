@@ -282,6 +282,50 @@ jobs:
           test -n "$APKSIGNER"
           "$APKSIGNER" verify android/app/build/outputs/apk/release/app-release.apk
 
+      - name: Publish APK and update metadata to Supabase Storage
+        env:
+          SUPABASE_URL: https://wojharzjgqqafxbgjxpu.supabase.co
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: |
+          set -euo pipefail
+          test -n "$SUPABASE_SERVICE_ROLE_KEY"
+
+          APP_VERSION=$(node -p 'require("./package.json").version')
+          VERSION_CODE=$(grep -oP 'versionCode\\s+\\K[0-9]+' android/app/build.gradle | head -n 1)
+          APK_PATH="android/app/build/outputs/apk/release/app-release.apk"
+          APK_NAME="TMM-${APP_VERSION}.apk"
+          APK_SHA256=$(sha256sum "$APK_PATH" | awk '{print $1}')
+          APK_URL="${SUPABASE_URL}/storage/v1/object/public/tmm-releases/${APK_NAME}"
+
+          curl --fail-with-body --silent --show-error \
+            --request POST "${SUPABASE_URL}/storage/v1/object/tmm-releases/${APK_NAME}" \
+            --header "apikey: ${SUPABASE_SERVICE_ROLE_KEY}" \
+            --header "Authorization: Bearer ${SUPABASE_SERVICE_ROLE_KEY}" \
+            --header "Content-Type: application/vnd.android.package-archive" \
+            --header "x-upsert: true" \
+            --data-binary "@${APK_PATH}"
+
+          jq -n \
+            --arg version "$APP_VERSION" \
+            --argjson versionCode "$VERSION_CODE" \
+            --arg file "$APK_NAME" \
+            --arg sha256 "$APK_SHA256" \
+            --arg url "$APK_URL" \
+            --arg publishedAt "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+            '{version:$version, versionCode:$versionCode, file:$file, sha256:$sha256, url:$url, publishedAt:$publishedAt}' \
+            > latest.json
+
+          curl --fail-with-body --silent --show-error \
+            --request POST "${SUPABASE_URL}/storage/v1/object/tmm-releases/latest.json" \
+            --header "apikey: ${SUPABASE_SERVICE_ROLE_KEY}" \
+            --header "Authorization: Bearer ${SUPABASE_SERVICE_ROLE_KEY}" \
+            --header "Content-Type: application/json" \
+            --header "x-upsert: true" \
+            --data-binary "@latest.json"
+
+          echo "Published TMM ${APP_VERSION} (versionCode ${VERSION_CODE})"
+          echo "SHA-256: ${APK_SHA256}"
+
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
