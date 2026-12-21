@@ -2159,21 +2159,12 @@ document.getElementById("enable-notifications")?.addEventListener("click",async(
 const photoInput=document.getElementById("photo-input");
 document.getElementById("attach-photo")?.addEventListener("click",()=>photoInput?.click());
 async function preparePhoto(file){
-  if(!file.type.startsWith("image/")) throw new Error("Можно отправлять только изображения.");
-  if(file.size>20*1024*1024) throw new Error("Фотография слишком большая. Максимум 20 МБ.");
-  if(!("createImageBitmap" in window)) return file;
-  try{
-    const bitmap=await createImageBitmap(file);
-    const scale=Math.min(1,1600/Math.max(bitmap.width,bitmap.height));
-    const canvas=document.createElement("canvas");
-    canvas.width=Math.max(1,Math.round(bitmap.width*scale));
-    canvas.height=Math.max(1,Math.round(bitmap.height*scale));
-    const context=canvas.getContext("2d");
-    context.drawImage(bitmap,0,0,canvas.width,canvas.height);
-    bitmap.close?.();
-    const blob=await new Promise(resolve=>canvas.toBlob(resolve,"image/jpeg",0.82));
-    return blob||file;
-  }catch{return file;}
+  const optimizer=window.TMMImageOptimizer;
+  if(!optimizer?.optimize){
+    throw new Error("TMM Image Optimizer не загрузился. Фотография не отправлена.");
+  }
+  const result=await optimizer.optimize(file);
+  return result.blob;
 }
 photoInput?.addEventListener("change",async()=>{
   const file=photoInput.files?.[0];
