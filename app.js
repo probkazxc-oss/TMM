@@ -2190,7 +2190,7 @@ photoInput?.addEventListener("change",async()=>{
     }
     const {data:attachment,error:attachmentError}=await sb.from("message_attachments").insert({
       message_id:message.id,conversation_id:activeConversation.id,uploader_id:currentUser.id,
-      storage_path:path,file_name:file.name||"photo.jpg",mime_type:prepared.type||file.type,byte_size:prepared.size||file.size
+      storage_path:path,file_name:file.name||("photo."+extension),mime_type:prepared.type||file.type,byte_size:prepared.size||file.size
     }).select().single();
     if(attachmentError){
       await sb.from("messages").delete().eq("id",message.id);
