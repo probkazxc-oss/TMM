@@ -19,8 +19,7 @@
   }
 
   function showNotice(version) {
-    if (localStorage.getItem(NOTICE_KEY) === version) return;
-    localStorage.setItem(NOTICE_KEY, version);
+    try { if (localStorage.getItem(NOTICE_KEY) === version) return; localStorage.setItem(NOTICE_KEY, version); } catch {}
     const notice = document.createElement("div");
     notice.className = "tmm-update-notice";
     const copy = document.createElement("div");
@@ -133,9 +132,10 @@
   checkButton?.addEventListener("click", () => checkForUpdates({ silent: false }));
   installButton?.addEventListener("click", beginInstall);
   document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState === "visible" && installPermissionPending) {
-      status("Если разрешение уже включено, нажми «Продолжить установку».");
-    }
+    if (document.visibilityState !== "visible") return;
+    if (installPermissionPending) status("Если разрешение уже включено, нажми «Продолжить установку».");
+    else checkForUpdates({ silent: true });
   });
+  window.setInterval(() => { if (document.visibilityState === "visible" && !installPermissionPending) checkForUpdates({ silent: true }); }, 6 * 60 * 60 * 1000);
   checkForUpdates({ silent: true });
 })();
