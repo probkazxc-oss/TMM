@@ -68,18 +68,18 @@ test.afterEach(() => {
   else globalThis.document = originalDocument;
 });
 
-test("uses fixed JPEG quality 90 and preserves the original resolution", async () => {
+test("uses fixed JPEG quality 85 and preserves the original resolution", async () => {
   const calls = installImageMocks({ outputSize: 900 });
   const source = fakeFile(4000, "image/jpeg");
   const result = await optimizer.optimize(source);
 
-  assert.equal(calls.quality, 0.9);
+  assert.equal(calls.quality, 0.85);
   assert.equal(calls.mimeType, "image/jpeg");
   assert.deepEqual(calls.options, { imageOrientation: "from-image" });
   assert.deepEqual(calls.draw, { x: 0, y: 0, width: 4000, height: 2000 });
   assert.equal(result.blob.size, 900);
   assert.equal(result.optimized, true);
-  assert.equal(result.quality, 90);
+  assert.equal(result.quality, 85);
   assert.equal(source.size, 4000);
   assert.equal(calls.closed, 1);
 });
