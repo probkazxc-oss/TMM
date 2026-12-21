@@ -17,6 +17,7 @@ on:
       - "capacitor.config.json"
       - "scripts/**"
       - "push.js"
+      - "assets/wallpapers/**"
       - "google-services.json"
       - ".github/workflows/build-android-apk.yml"
 
