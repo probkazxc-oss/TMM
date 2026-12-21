@@ -451,3 +451,25 @@ body[data-wallpaper="secret"] .media-picker-sheet>button .media-action-icon{back
 .view.conversation-open{padding:10px 16px 0;}
 .view.conversation-open .message-list{overscroll-behavior:contain;overflow-y:auto;}
 .view.conversation-open .message-composer{flex:0 0 auto;position:sticky;bottom:0;z-index:4;padding-bottom:calc(4px + var(--safe-bottom));background:var(--bg);}
+
+
+/* In-app update controls */
+.settings-update-panel{padding:15px;border:1px solid var(--line);border-radius:16px;background:var(--panel);margin:0 0 18px}
+.settings-update-heading{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.settings-update-heading b,.settings-update-heading small{display:block}
+.settings-update-heading b{font-size:12px;margin-bottom:5px}
+.settings-update-heading small,.settings-update-progress small{font-size:10px;color:var(--muted);line-height:1.5}
+.settings-update-heading small.error{color:#e58c8c}
+.update-mark{width:34px;height:34px;display:grid;place-items:center;border-radius:11px;background:var(--panel-2);color:var(--accent);font-size:22px}
+.settings-update-changelog{font-size:11px;line-height:1.55;color:var(--muted);margin:10px 0 0}
+.settings-update-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:13px}
+.settings-update-actions button{flex:1 1 140px}
+.settings-update-progress{margin-top:13px}
+.settings-update-progress-track{height:7px;border-radius:20px;overflow:hidden;background:var(--panel-2);margin-bottom:6px}
+.settings-update-progress-track span{display:block;width:0;height:100%;border-radius:20px;background:var(--accent);transition:width .15s ease}
+.tmm-update-notice{position:fixed;z-index:1200;top:calc(72px + env(safe-area-inset-top,0px));left:12px;right:12px;max-width:640px;margin:0 auto;padding:13px 14px;display:flex;align-items:center;justify-content:space-between;gap:12px;border:1px solid var(--line);border-radius:15px;background:var(--panel);box-shadow:0 12px 40px #0008;animation:appear .18s ease-out}
+.tmm-update-notice b,.tmm-update-notice small{display:block}
+.tmm-update-notice b{font-size:12px}
+.tmm-update-notice small{font-size:10px;color:var(--muted);margin-top:4px}
+.tmm-update-notice button{border:1px solid var(--line);border-radius:10px;background:var(--panel-2);color:var(--accent);padding:9px 11px;font-size:10px;font-weight:700;white-space:nowrap}
+.settings-update-actions button:disabled{opacity:.55;cursor:wait}
