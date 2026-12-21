@@ -291,9 +291,10 @@ jobs:
           test -n "$SUPABASE_SERVICE_ROLE_KEY"
 
           APP_VERSION=$(node -p 'require("./package.json").version')
-          VERSION_CODE=$(grep -oP 'versionCode\\s+\\K[0-9]+' android/app/build.gradle | head -n 1)
+          VERSION_CODE=$(sed -nE 's/^[[:space:]]*versionCode[[:space:]]+([0-9]+).*$/\\1/p' android/app/build.gradle | head -n 1)
+          test -n "$VERSION_CODE"
           APK_PATH="android/app/build/outputs/apk/release/app-release.apk"
-          APK_NAME="TMM-${APP_VERSION}.apk"
+          APK_NAME="TMM-latest.apk"
           APK_SHA256=$(sha256sum "$APK_PATH" | awk '{print $1}')
           APK_URL="${SUPABASE_URL}/storage/v1/object/public/tmm-releases/${APK_NAME}"
 
