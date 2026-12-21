@@ -2556,6 +2556,7 @@ accountOverlay.querySelector(".account-close").addEventListener("click",()=>acco
 document.addEventListener("keydown",event=>{if(event.key==="Escape")accountOverlay.hidden=true});
 
 function handleTmmBackNavigation(){
+  if(window.TMMNativeGallery?.handleNativeBack?.())return true;
   if(!imageViewer.hidden){
     if(window.history.state?.tmmBack)window.history.back();
     else closeImageViewer();
