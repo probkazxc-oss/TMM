@@ -5,8 +5,8 @@
 (function installTmmImageOptimizer(root) {
   "use strict";
 
-  const QUALITY = 0.90;
-  const QUALITY_PERCENT = 90;
+  const QUALITY = 0.85;
+  const QUALITY_PERCENT = 85;
   const MAX_INPUT_BYTES = 20 * 1024 * 1024;
   const SUPPORTED_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
   const PREFIX = "TMM Image Optimizer: ";
