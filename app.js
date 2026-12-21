@@ -2295,18 +2295,23 @@ async function uploadSelectedImage(item){
   const extension=prepared.type==="image/png"?"png":prepared.type==="image/webp"?"webp":prepared.type==="image/jpeg"?"jpg":"bin";
   const conversationId=activeConversation.id,userId=currentUser.id,client=sb;
   const path=conversationId+"/"+userId+"/"+crypto.randomUUID()+"."+extension;
-  const {error:uploadError}=await client.storage.from("chat-attachments").upload(path,prepared,{contentType:prepared.type||"image/jpeg",upsert:false});
-  if(uploadError)throw uploadError;
   const reply=replyTarget?{reply_to_message_id:replyTarget.id,reply_to_body:replyTarget.message_type==="image"?"Фотография":(replyTarget.body||"Сообщение"),reply_to_sender_id:replyTarget.sender_id,reply_to_message_type:replyTarget.message_type}:{};
   const pending={client_message_id:crypto.randomUUID(),conversation_id:conversationId,sender_id:userId,body:null,message_type:isImage?"image":"file",created_at:new Date().toISOString(),...reply};
-  const {data:message,error:messageError}=await client.from("messages").insert(pending).select().single();
-  if(messageError){await client.storage.from("chat-attachments").remove([path]);throw messageError;}
+  // Upload the binary and create its message row concurrently to remove one network round-trip from the critical path.
+  const [uploadResult,messageResult]=await Promise.all([
+    client.storage.from("chat-attachments").upload(path,prepared,{contentType:prepared.type||"image/jpeg",upsert:false}),
+    client.from("messages").insert(pending).select().single()
+  ]);
+  if(uploadResult.error)throw uploadResult.error;
+  const message=messageResult.data;
+  if(messageResult.error){await client.storage.from("chat-attachments").remove([path]);throw messageResult.error;}
   const {data:attachment,error:attachmentError}=await client.from("message_attachments").insert({message_id:message.id,conversation_id:conversationId,uploader_id:userId,storage_path:path,file_name:file.name||("photo."+extension),mime_type:prepared.type||file.type,byte_size:prepared.size||file.size}).select().single();
   if(attachmentError){await client.from("messages").delete().eq("id",message.id);await client.storage.from("chat-attachments").remove([path]);throw attachmentError;}
   const cacheKey=attachmentCacheKey(userId,message.id);
   attachmentBlobCache.set(cacheKey,prepared);
-  await writeTmmCache("attachments",cacheKey,prepared);
   if(activeConversation?.id===conversationId&&currentUser?.id===userId)addMessageToView({...message,attachment});
+  // Persist the cache in the background; never make the sender wait for local disk I/O.
+  void writeTmmCache("attachments",cacheKey,prepared).catch(error=>console.warn("TMM attachment cache write failed:",error?.message||error));
   return {original:file.size,optimized:prepared.size};
 }
 mediaSendButton?.addEventListener("click",async()=>{
