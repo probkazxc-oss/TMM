@@ -177,7 +177,7 @@ function applyTmmTheme(theme){
 }
 applyTmmTheme(localStorage.getItem(TMM_THEME_KEY)||"dark");
 const TMM_WALLPAPER_KEY="tmm-wallpaper-v1";
-const TMM_WALLPAPERS=new Set(["none","neon","forest","space","secret"]);
+const TMM_WALLPAPERS=new Set(["none","neon","forest","space","secret","gold"]);
 function applyTmmWallpaper(wallpaper){
   const value=TMM_WALLPAPERS.has(wallpaper)?wallpaper:"none";
   document.body.dataset.wallpaper=value;
