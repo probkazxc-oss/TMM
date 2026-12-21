@@ -1534,6 +1534,20 @@ function applyProfilePresenceUpdate(profile) {
   }).catch(()=>{});
 }
 
+async function refreshActivePeerStatus(peerId,conversationId) {
+  if(!sb||!currentUser||!peerId||!navigator.onLine)return;
+  const client=sb,user=currentUser;
+  const {data,error}=await client.from("profile_directory")
+    .select("id,username,display_name,avatar_path,status,last_seen_at")
+    .eq("id",peerId).maybeSingle();
+  if(error||!data||sb!==client||currentUser?.id!==user.id)return;
+  if(activeConversation?.id!==conversationId||activePeer?.id!==peerId)return;
+  activePeer={...activePeer,...data};
+  const status=document.getElementById("conversation-status");
+  if(status&&!status.classList.contains("is-typing"))status.textContent=data.status||"Не в сети";
+  setAvatarElement(document.getElementById("conversation-avatar"),data);
+}
+
 async function setupInboxRealtime() {
   if(!sb||!currentUser)return;
   const client=sb,user=currentUser;
