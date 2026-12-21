@@ -80,7 +80,7 @@ jobs:
           template = Path("native/TMMGalleryPlugin.java.template").read_text()
           (java_dir / "TMMGalleryPlugin.java").write_text(template.replace("__PACKAGE__", package))
           if "registerPlugin(TMMGalleryPlugin.class)" not in source:
-              source = source.replace("super.onCreate(savedInstanceState);", "registerPlugin(TMMGalleryPlugin.class);\\n        super.onCreate(savedInstanceState);", 1)
+              source = source.replace("super.onCreate(savedInstanceState);", "registerPlugin(TMMGalleryPlugin.class)" + chr(10) + "        super.onCreate(savedInstanceState);", 1)
           main.write_text(source)
           manifest = Path("android/app/src/main/AndroidManifest.xml")
           xml = manifest.read_text()
@@ -91,7 +91,7 @@ jobs:
               xml = xml.replace("<manifest", "<manifest", 1)
               marker = ">"
               pos = xml.find(marker, xml.find("<manifest"))
-              xml = xml[:pos+1] + "\\n" + permissions + xml[pos+1:]
+              xml = xml[:pos+1] + chr(10) + permissions + xml[pos+1:]
           manifest.write_text(xml)
           print(f"Installed TMMGalleryPlugin for {package}")
           PY
