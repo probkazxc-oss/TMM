@@ -424,6 +424,10 @@ async function refreshAppDataAfterResume(){
 
 let presencePaused=false;
 const presenceQueues=new Map();
+const presenceHeartbeatPromises=new Map();
+const presenceReleasePromises=new Map();
+const lastPresenceHeartbeatAt=new Map();
+const lastPresenceReleaseAt=new Map();
 function enqueuePresenceTask(userId,task){
   const previous=presenceQueues.get(userId)||Promise.resolve();
   const next=previous.catch(()=>{}).then(task);
@@ -433,17 +437,30 @@ function enqueuePresenceTask(userId,task){
 async function updatePresence() {
   const client=sb,user=currentUser;
   if(presencePaused||!client||!user||!navigator.onLine||document.visibilityState==="hidden")return;
-  return enqueuePresenceTask(user.id,async()=>{
+  const pending=presenceHeartbeatPromises.get(user.id);
+  if(pending)return pending;
+  if(Date.now()-(lastPresenceHeartbeatAt.get(user.id)||0)<50000)return;
+  const task=enqueuePresenceTask(user.id,async()=>{
     if(presencePaused||sb!==client||currentUser?.id!==user.id||!navigator.onLine||document.visibilityState==="hidden")return;
     const {error}=await client.from("profiles")
       .update({presence_status:"В сети",last_seen_at:new Date().toISOString()})
       .eq("id",user.id);
     if(error)console.warn("TMM presence heartbeat failed:",error.message);
+    else{
+      lastPresenceHeartbeatAt.set(user.id,Date.now());
+      lastPresenceReleaseAt.delete(user.id);
+    }
   });
+  presenceHeartbeatPromises.set(user.id,task);
+  try{return await task;}
+  finally{if(presenceHeartbeatPromises.get(user.id)===task)presenceHeartbeatPromises.delete(user.id);}
 }
 async function releasePresence(user=currentUser,client=sb) {
   if(!client||!user)return false;
-  return enqueuePresenceTask(user.id,async()=>{
+  const pending=presenceReleasePromises.get(user.id);
+  if(pending)return pending;
+  if(Date.now()-(lastPresenceReleaseAt.get(user.id)||0)<15000)return true;
+  const task=enqueuePresenceTask(user.id,async()=>{
     const {error}=await client.from("profiles")
       .update({presence_status:"Не в сети",last_seen_at:new Date().toISOString()})
       .eq("id",user.id);
@@ -451,8 +468,13 @@ async function releasePresence(user=currentUser,client=sb) {
       console.warn("TMM presence release failed:",error.message);
       return false;
     }
+    lastPresenceReleaseAt.set(user.id,Date.now());
+    lastPresenceHeartbeatAt.delete(user.id);
     return true;
   });
+  presenceReleasePromises.set(user.id,task);
+  try{return await task;}
+  finally{if(presenceReleasePromises.get(user.id)===task)presenceReleasePromises.delete(user.id);}
 }
 
 authForm.addEventListener("submit", async event => {
@@ -1568,7 +1590,8 @@ async function setupInboxRealtime() {
       }
     })
     .on("postgres_changes",{
-      event:"UPDATE",schema:"public",table:"profiles"
+      event:"UPDATE",schema:"public",table:"profiles",
+      filter:"id=neq."+user.id
     },payload=>{
       if(sb!==client||currentUser?.id!==user.id)return;
       applyProfilePresenceUpdate(payload.new);
@@ -2447,7 +2470,7 @@ window.addEventListener("tmm-native-foreground",()=>{
   }
 });
 updateConnection();
-window.setInterval(updatePresence, 60000);
+window.setInterval(updatePresence, 75000);
 
 async function activateAccount(slot){
   if(slot<0||slot>=ACCOUNT_LIMIT||!accountClients[slot])return;
