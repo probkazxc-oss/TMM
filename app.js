@@ -33,6 +33,7 @@ function showScreen(name) {
     lastSectionBeforeConversation = activeScreen;
   }
   activeScreen = name;
+  window.dispatchEvent(new CustomEvent("tmm:screen-change", { detail: { screen: name } }));
   view.classList.toggle("conversation-open", name === "conversation");
   authScreen.classList.remove("active");
   screens.forEach(screen => screen.classList.toggle("active", screen.dataset.screen === name));
