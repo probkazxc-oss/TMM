@@ -61,6 +61,41 @@ jobs:
       - name: Sync Capacitor
         run: npx cap sync android
 
+      - name: Install native TMM gallery bridge
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          main_files = list(Path("android/app/src/main/java").rglob("MainActivity.java"))
+          if len(main_files) != 1:
+              raise SystemExit(f"Expected one MainActivity.java, found {len(main_files)}")
+          main = main_files[0]
+          source = main.read_text()
+          match = re.search(r"^package ([A-Za-z0-9_.]+);", source, re.M)
+          if not match:
+              raise SystemExit("Could not determine Android package")
+          package = match.group(1)
+          java_dir = Path("android/app/src/main/java") / Path(*package.split("."))
+          java_dir.mkdir(parents=True, exist_ok=True)
+          template = Path("native/TMMGalleryPlugin.java.template").read_text()
+          (java_dir / "TMMGalleryPlugin.java").write_text(template.replace("__PACKAGE__", package))
+          if "registerPlugin(TMMGalleryPlugin.class)" not in source:
+              source = source.replace("super.onCreate(savedInstanceState);", "registerPlugin(TMMGalleryPlugin.class);\\n        super.onCreate(savedInstanceState);", 1)
+          main.write_text(source)
+          manifest = Path("android/app/src/main/AndroidManifest.xml")
+          xml = manifest.read_text()
+          permissions = """    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
+              <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
+          """
+          if "android.permission.READ_MEDIA_IMAGES" not in xml:
+              xml = xml.replace("<manifest", "<manifest", 1)
+              marker = ">"
+              pos = xml.find(marker, xml.find("<manifest"))
+              xml = xml[:pos+1] + "\\n" + permissions + xml[pos+1:]
+          manifest.write_text(xml)
+          print(f"Installed TMMGalleryPlugin for {package}")
+          PY
+
       - name: Add Firebase Android configuration
         run: |
           test -s google-services.json
