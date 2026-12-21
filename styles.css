@@ -402,3 +402,6 @@ body[data-wallpaper]:not([data-wallpaper="none"]) .person-profile-details{backgr
 .media-picker-sheet>button b,.media-picker-sheet>button small{display:block}
 .media-picker-sheet>button b{font-size:12px}.media-picker-sheet>button small{margin-top:4px;color:var(--muted);font-size:10px}
 .media-picker-sheet>button.media-picker-cancel{justify-content:center;border:0;color:var(--muted);font-size:12px}
+
+.message-file-link{display:block;max-width:100%;padding:11px 12px;border:1px solid var(--line);border-radius:10px;background:var(--panel);color:#d5c4ff;text-align:left;font-size:11px;overflow-wrap:anywhere}
+.message-file-link:disabled{opacity:.5}
