@@ -4,7 +4,7 @@ name: Build TMM Android APK
 on:
   workflow_dispatch:
   push:
-    branches: [main, feature/settings-and-presence-2026-12-19, fix/chat-history-cache-scroll-2026-12-21, feature/image-optimizer-90-2026-12-21, feature/image-optimizer-85-2026-12-21, feature/image-optimizer-80-2026-12-21, feature/media-composer-and-chat-scroll-2026-12-21, fix/chat-composer-visible-2026-12-21, feature/native-gallery-gold-wallpaper-2026-12-21, fix/chat-latest-gallery-nav-2026-12-21, perf/reduce-supabase-request-amplification-2026-12-21, feature/telegram-style-gallery-2026-12-21]
+    branches: [main, feature/settings-and-presence-2026-12-19, fix/chat-history-cache-scroll-2026-12-21, feature/image-optimizer-90-2026-12-21, feature/image-optimizer-85-2026-12-21, feature/image-optimizer-80-2026-12-21, feature/media-composer-and-chat-scroll-2026-12-21, fix/chat-composer-visible-2026-12-21, feature/native-gallery-gold-wallpaper-2026-12-21, fix/chat-latest-gallery-nav-2026-12-21, perf/reduce-supabase-request-amplification-2026-12-21, feature/telegram-style-gallery-2026-12-21, feature/automatic-updates-versioning-2026-12-21]
     paths:
       - "index.html"
       - "styles.css"
@@ -14,6 +14,8 @@ on:
       - "manifest.webmanifest"
       - "sw.js"
       - "package.json"
+      - "app-version.js"
+      - "scripts/copy-web.mjs"
       - "capacitor.config.json"
       - "scripts/**"
       - "push.js"
@@ -192,6 +194,12 @@ jobs:
         run: |
           sed -i -E 's/versionCode[[:space:]]+[0-9]+/versionCode ${{ github.run_number }}/' android/app/build.gradle
           grep -n "versionCode" android/app/build.gradle
+
+      - name: Set Android version name
+        run: |
+          APP_VERSION=$(node -p 'require("./package.json").version')
+          sed -i -E "s/versionName \"[^\"]+\"/versionName \"$APP_VERSION\"/" android/app/build.gradle
+          grep -n "versionName" android/app/build.gradle
 
       - name: Decode release keystore
         env:
