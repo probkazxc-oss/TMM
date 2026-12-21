@@ -55,6 +55,7 @@ jobs:
       - name: Validate JavaScript syntax and optimizer tests
         run: |
           node --check app.js
+          node --check app-version.js
           node --check image-optimizer.js
           node --check native-gallery.js
           npm test
