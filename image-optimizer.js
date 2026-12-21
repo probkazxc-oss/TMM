@@ -5,8 +5,8 @@
 (function installTmmImageOptimizer(root) {
   "use strict";
 
-  const QUALITY = 0.85;
-  const QUALITY_PERCENT = 85;
+  const QUALITY = 0.80;
+  const QUALITY_PERCENT = 80;
   const MAX_INPUT_BYTES = 20 * 1024 * 1024;
   const SUPPORTED_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
   const PREFIX = "TMM Image Optimizer: ";
@@ -82,7 +82,7 @@
       bitmap.close?.();
       bitmap = null;
 
-      // PNG stays lossless. JPEG and WebP use the fixed encoder quality of 90.
+      // PNG stays lossless. JPEG and WebP use the fixed encoder quality of 80.
       const quality = file.type === "image/png" ? undefined : QUALITY;
       const candidate = await canvasToBlob(canvas, file.type, quality);
 
