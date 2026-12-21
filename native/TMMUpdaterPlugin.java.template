@@ -69,7 +69,7 @@ public class TMMUpdaterPlugin extends Plugin {
                 connection.setRequestProperty("User-Agent", "TMM-Android-Updater");
                 int status = connection.getResponseCode();
                 if (status != HttpURLConnection.HTTP_OK) throw new Exception("Сервер вернул HTTP " + status);
-                long total = connection.getContentLengthLong();
+                long total = connection.getContentLength();
                 if (total > 100L * 1024L * 1024L) throw new Exception("Размер APK превышает допустимый лимит 100 МБ.");
 
                 File directory = new File(getContext().getCacheDir(), "updates");
@@ -99,7 +99,8 @@ public class TMMUpdaterPlugin extends Plugin {
                     target.delete();
                     throw new Exception("SHA-256 не совпал. Установка отменена.");
                 }
-                downloadedApk = target;
+                final File completedApk = target;
+                downloadedApk = completedApk;
                 boolean permissionNeeded = Build.VERSION.SDK_INT >= 26
                     && !getContext().getPackageManager().canRequestPackageInstalls();
                 JSObject result = new JSObject();
@@ -114,7 +115,7 @@ public class TMMUpdaterPlugin extends Plugin {
                         getContext().startActivity(settings);
                     });
                 } else {
-                    getActivity().runOnUiThread(() -> launchInstaller(target));
+                    getActivity().runOnUiThread(() -> { try { launchInstaller(completedApk); } catch (Exception error) { JSObject event = new JSObject(); event.put("message", error.getMessage()); notifyListeners("installError", event); } });
                 }
             } catch (Exception error) {
                 if (target != null && target.exists()) target.delete();
