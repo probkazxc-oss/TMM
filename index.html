@@ -91,6 +91,13 @@
         <p class="settings-note">Настройки конфиденциальности сохраняются в аккаунте и действуют на всех устройствах.</p>
         <div class="settings-section-title">АККАУНТ</div>
         <div class="settings-group"><div class="settings-row"><span><b>Управление аккаунтами</b><small>Переключение между аккаунтами</small></span><span class="setting-value">Удерживай «Профиль»</span></div><div class="settings-row"><span><b>Username</b><small id="settings-username">@—</small></span></div><div class="settings-row"><span><b>Дата регистрации</b><small id="settings-created-at">—</small></span></div></div>
+        <div class="settings-section-title">ОБНОВЛЕНИЯ</div>
+        <section class="settings-update-panel" id="tmm-update-panel" aria-live="polite">
+          <div class="settings-update-heading"><span><b>Версия приложения</b><small id="tmm-update-status">Проверяем обновления…</small></span><span class="update-mark">↻</span></div>
+          <p class="settings-update-changelog" id="tmm-update-changelog"></p>
+          <div class="settings-update-progress" id="tmm-update-progress-wrap" hidden><div class="settings-update-progress-track"><span id="tmm-update-progress-bar"></span></div><small id="tmm-update-progress-label">0%</small></div>
+          <div class="settings-update-actions"><button class="secondary-button" id="tmm-check-updates" type="button">Проверить обновления</button><button class="primary-button" id="tmm-install-update" type="button" hidden>Скачать и установить</button></div>
+        </section>
         <div class="settings-section-title">О ПРИЛОЖЕНИИ</div><div class="settings-group"><div class="settings-row"><span><b>ТММ Messenger</b><small>Ранняя разработка</small></span><span class="setting-value" data-app-version>0.3.0</span></div></div>
         <button class="secondary-button sign-out-button" id="sign-out" type="button">Выйти из аккаунта</button>
       </section>
@@ -108,6 +115,8 @@
   <script src="/native-gallery-bridge.js" defer></script>
   <script src="/native-gallery.js" defer></script>
   <script src="/app-version.js" defer></script>
+  <script src="/native-updater-bridge.js" defer></script>
+  <script src="/updater.js" defer></script>
   <script src="/app.js" defer></script>
   <script type="module" src="/push.js"></script>
 </body>
