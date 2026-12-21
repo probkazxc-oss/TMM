@@ -1401,24 +1401,31 @@ async function markIncomingReceipts(messages, markRead = false) {
   if (!sb || !currentUser || !messages?.length) return;
   const incoming = messages.filter(message => message?.id && message.sender_id !== currentUser.id);
   if (!incoming.length) return;
-  const ids=incoming.map(message=>message.id);
-  const {data:existing}=await sb.from("message_receipts")
-    .select("message_id,delivered_at,read_at")
-    .eq("user_id",currentUser.id).in("message_id",ids);
-  const existingMap=new Map((existing||[]).map(item=>[item.message_id,item]));
-  const now = new Date().toISOString();
-  const rows = incoming.map(message => {
-    const previous=existingMap.get(message.id);
-    return {
-      message_id: message.id,
-      conversation_id: message.conversation_id,
-      user_id: currentUser.id,
-      delivered_at: previous?.delivered_at || now,
-      read_at: markRead ? (previous?.read_at || now) : previous?.read_at || null
-    };
+  const client=sb,userId=currentUser.id;
+  if(markRead){
+    const conversationIds=[...new Set(incoming.map(message=>message.conversation_id).filter(Boolean))];
+    for(const conversationId of conversationIds){
+      const {error}=await client.rpc("mark_tmm_conversation_read",{p_conversation_id:conversationId});
+      if(error)console.warn("TMM receipt read mark failed:",error.message);
+      else invalidateTmmUnreadCounts(userId);
+    }
+    return;
+  }
+  const now=new Date().toISOString();
+  const rows=incoming.map(message=>({
+    message_id:message.id,
+    conversation_id:message.conversation_id,
+    user_id:userId,
+    delivered_at:now,
+    read_at:null
+  }));
+  // Insert only when a receipt does not exist. This preserves an earlier read_at
+  // without a preliminary SELECT and avoids overwriting an existing receipt.
+  const {error}=await client.from("message_receipts").upsert(rows,{
+    onConflict:"message_id,user_id",
+    ignoreDuplicates:true
   });
-  const {error} = await sb.from("message_receipts").upsert(rows,{onConflict:"message_id,user_id"});
-  if (error) console.warn("TMM receipt update failed:",error.message);
+  if(error)console.warn("TMM receipt update failed:",error.message);
 }
 const chatNotificationSettingsCache=new Map();
 const DEFAULT_CHAT_SETTINGS={notifications_enabled:true,sound_enabled:true,vibration_enabled:true,show_message_preview:true};
@@ -1806,6 +1813,22 @@ async function applyChatListMessageUpdate(message,onlyIfLast=false){
   if(currentUser?.id===userId)renderChatRows(updated);
   return true;
 }
+async function applyChatListConversationRead(conversationId){
+  if(!currentUser||!conversationId)return false;
+  const userId=currentUser.id;
+  const items=await readTmmCache("chatLists",userId);
+  if(!Array.isArray(items))return false;
+  let changed=false;
+  const updated=items.map(item=>{
+    if(item.conversation?.id!==conversationId)return item;
+    changed=true;
+    return {...item,unreadCount:0};
+  });
+  if(!changed)return false;
+  await writeTmmCache("chatLists",userId,updated);
+  if(currentUser?.id===userId)renderChatRows(updated);
+  return true;
+}
 function renderChatRows(items,totalUnread=null){
   const total=totalUnread===null
     ?(items||[]).reduce((sum,item)=>sum+Math.max(0,Number(item.unreadCount)||0),0)
@@ -2094,8 +2117,10 @@ async function openConversation(conversation,peer,skipQueueRetry=false) {
     settingsPromise
   ]);
   if(readResult?.error)console.warn("TMM conversation read mark failed:",readResult.error.message);
-  else invalidateTmmUnreadCounts(userId);
-  await refreshChats();
+  else {
+    invalidateTmmUnreadCounts(userId);
+    if(!(await applyChatListConversationRead(conversation.id)))await refreshChats();
+  }
   if(messageChannel) await sb.removeChannel(messageChannel);
   messageChannel=sb.channel("tmm-chat-"+conversation.id)
     .on("postgres_changes",{event:"INSERT",schema:"public",table:"messages",filter:"conversation_id=eq."+conversation.id},async payload=>{
