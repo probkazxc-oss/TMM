@@ -6,7 +6,8 @@
   "scripts": {
     "build": "node scripts/copy-web.mjs",
     "android:prepare": "cap add android && cap sync android",
-    "android:sync": "npm run build && cap sync android"
+    "android:sync": "npm run build && cap sync android",
+    "test": "node --test"
   },
   "dependencies": {
     "@capacitor/android": "^8.0.0",
