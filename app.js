@@ -1653,7 +1653,6 @@ async function startConversation(peerId) {
   }
   await sb.from("contacts").upsert({user_id:currentUser.id,contact_user_id:peerId},{onConflict:"user_id,contact_user_id",ignoreDuplicates:true});
   await openConversation(conversation,peer);
-  await refreshChats();
 }
 function updateNavUnreadBadge(total){
   const badge=document.getElementById("nav-unread-count");
@@ -2012,11 +2011,9 @@ async function openConversation(conversation,peer,skipQueueRetry=false) {
         }
         const completeMessage={...message,attachment};
         addMessageToView(completeMessage);
-        await loadMessageReactions([completeMessage],sb,conversation.id);
         cacheConversationMessage(completeMessage);
       }else{
         addMessageToView(message);
-        await loadMessageReactions([message],sb,conversation.id);
         cacheConversationMessage(message);
       }
       refreshChats();
