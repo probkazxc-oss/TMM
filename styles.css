@@ -407,3 +407,15 @@ body[data-wallpaper]:not([data-wallpaper="none"]) .person-profile-details{backgr
 
 .message-file-link{display:block;max-width:100%;padding:11px 12px;border:1px solid var(--line);border-radius:10px;background:var(--panel);color:#d5c4ff;text-align:left;font-size:11px;overflow-wrap:anywhere}
 .message-file-link:disabled{opacity:.5}
+
+/* Midnight Gold wallpaper: restrained charcoal surfaces with warm metallic accents. */
+.wallpaper-thumb-gold{background:radial-gradient(ellipse at 72% 18%,#6d5427 0,#302719 27%,#11100d 72%);position:relative;overflow:hidden}
+.wallpaper-thumb-gold:after{content:"";position:absolute;inset:0;background:repeating-linear-gradient(135deg,transparent 0 18px,rgba(205,164,83,.12) 19px,transparent 20px 38px)}
+body[data-wallpaper="gold"]{--bg:#100f0c;--panel:rgba(25,22,16,.94);--panel-2:rgba(39,33,22,.95);--line:rgba(177,139,66,.38);--text:#f4eddd;--muted:#b4a78d;--accent:#d7b568;--accent-strong:#9d7735}
+body[data-wallpaper="gold"] .app-wallpaper{background-image:radial-gradient(ellipse at 78% 12%,rgba(145,108,42,.22),transparent 38%),linear-gradient(145deg,rgba(9,9,8,.16),rgba(9,9,8,.82)),url("/assets/wallpapers/midnight-gold.svg")}
+body[data-wallpaper="gold"] .topbar{background:rgba(15,13,10,.9)}
+body[data-wallpaper="gold"] .bottom-nav{background:rgba(20,17,12,.94)}
+body[data-wallpaper="gold"] .nav-item.selected{border-color:rgba(215,181,104,.65);background:rgba(157,119,53,.18);color:#f1d89e}
+body[data-wallpaper="gold"] .brand-mark,body[data-wallpaper="gold"] .avatar{background:linear-gradient(145deg,#c9a45a,#765522)}
+body[data-wallpaper="gold"] .primary-button,body[data-wallpaper="gold"] .media-send-button{background:linear-gradient(135deg,#b48b42,#80602c);color:#fff8e8}
+body[data-wallpaper="gold"] .message-bubble.outgoing,body[data-wallpaper="gold"] .outgoing .message-bubble{background:rgba(112,81,32,.42);border-color:rgba(215,181,104,.28)}
