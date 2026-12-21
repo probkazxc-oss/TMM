@@ -123,12 +123,7 @@ jobs:
           java_dir.mkdir(parents=True, exist_ok=True)
           template = Path("native/TMMUpdaterPlugin.java.template").read_text()
           (java_dir / "TMMUpdaterPlugin.java").write_text(template.replace("__PACKAGE__", package))
-          if "registerPlugin(TMMUpdaterPlugin.class)" not in source:
-              marker = "super.onCreate(savedInstanceState);"
-              if marker not in source:
-                  raise SystemExit("Could not register TMMUpdaterPlugin")
-              source = source.replace(marker, "registerPlugin(TMMUpdaterPlugin.class);" + chr(10) + "        " + marker, 1)
-              main.write_text(source)
+          # MainActivity is finalized in the later native WebView patch; plugin registration is added there.
           manifest = Path("android/app/src/main/AndroidManifest.xml")
           xml = manifest.read_text()
           permission = '<uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />'
