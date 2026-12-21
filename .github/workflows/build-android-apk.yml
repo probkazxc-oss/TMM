@@ -231,3 +231,5 @@ jobs:
           path: android/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
           retention-days: 14
+
+# Trigger build after enabling the fix branch.
