@@ -238,6 +238,11 @@ jobs:
               s = s.replace(marker, "registerPlugin(TMMGalleryPlugin.class);" + chr(10) + "        " + marker, 1)
           if "registerPlugin(TMMGalleryPlugin.class)" not in s:
               raise SystemExit("TMMGalleryPlugin registration is missing from MainActivity.java")
+          if "registerPlugin(TMMUpdaterPlugin.class)" not in s:
+              marker = "super.onCreate(savedInstanceState);"
+              if marker not in s:
+                  raise SystemExit("Could not register TMMUpdaterPlugin after MainActivity patch")
+              s = s.replace(marker, "registerPlugin(TMMUpdaterPlugin.class);" + chr(10) + "        " + marker, 1)
           if "setOnLongClickListener" not in s:
               raise SystemExit("Could not patch MainActivity.java")
           p.write_text(s)
