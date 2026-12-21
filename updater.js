@@ -135,9 +135,16 @@
 
   checkButton?.addEventListener("click", () => checkForUpdates({ silent: false }));
   installButton?.addEventListener("click", beginInstall);
-  window.addEventListener("tmm:screen-change", event => {
-    if (event.detail?.screen === "profile" && !installPermissionPending) {
-      checkForUpdates({ silent: true });
-    }
-  });
+
+  // Automatic update check runs once per app session, never on screen/account changes.
+  function checkOnceOnAppStart() {
+    const sessionKey = "tmm-update-checked-this-launch-v1";
+    try {
+      if (sessionStorage.getItem(sessionKey) === "1") return;
+      sessionStorage.setItem(sessionKey, "1");
+    } catch {}
+    checkForUpdates({ silent: true });
+  }
+
+  checkOnceOnAppStart();
 })();
