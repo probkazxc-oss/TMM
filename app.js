@@ -1504,18 +1504,34 @@ async function notifyIncomingMessage(message) {
     try{new Notification(title,options)}catch{}
   }
 }
-async function refreshActivePeerStatus(peerId,conversationId) {
-  if(!sb||!currentUser||!peerId||!navigator.onLine)return;
-  const client=sb,user=currentUser;
-  const {data,error}=await client.from("profile_directory")
-    .select("id,username,display_name,avatar_path,status,last_seen_at")
-    .eq("id",peerId).maybeSingle();
-  if(error||!data||sb!==client||currentUser?.id!==user.id)return;
-  if(activeConversation?.id!==conversationId||activePeer?.id!==peerId)return;
-  activePeer={...activePeer,...data};
-  const status=document.getElementById("conversation-status");
-  if(status&&!status.classList.contains("is-typing"))status.textContent=data.status||"Не в сети";
-  setAvatarElement(document.getElementById("conversation-avatar"),data);
+function applyProfilePresenceUpdate(profile) {
+  if(!profile?.id)return;
+  const lastSeen=profile.last_seen_at?new Date(profile.last_seen_at).getTime():0;
+  const age=lastSeen?Date.now()-lastSeen:Infinity;
+  const status=profile.show_online_status&&profile.presence_status==="В сети"&&age<120000
+    ?"В сети"
+    :profile.show_last_seen&&age<86400000
+      ?"Был недавно"
+      :"Не в сети";
+  if(activePeer?.id===profile.id&&activeConversation){
+    activePeer={...activePeer,...profile,status};
+    const statusElement=document.getElementById("conversation-status");
+    if(statusElement&&!statusElement.classList.contains("is-typing"))statusElement.textContent=status;
+    setAvatarElement(document.getElementById("conversation-avatar"),activePeer);
+  }
+  const row=[...chatList.querySelectorAll(".chat-row")].find(item=>item.dataset.peerId===profile.id);
+  const rowStatus=row?.querySelector(".chat-row-meta small");
+  if(rowStatus)rowStatus.textContent=status;
+  readTmmCache("chatLists",currentUser?.id).then(items=>{
+    if(!Array.isArray(items))return;
+    let changed=false;
+    const updated=items.map(item=>{
+      if(item.peer?.id!==profile.id)return item;
+      changed=true;
+      return {...item,peer:{...item.peer,...profile,status}};
+    });
+    if(changed)writeTmmCache("chatLists",currentUser.id,updated);
+  }).catch(()=>{});
 }
 
 async function setupInboxRealtime() {
@@ -1539,14 +1555,9 @@ async function setupInboxRealtime() {
     })
     .on("postgres_changes",{
       event:"UPDATE",schema:"public",table:"profiles"
-    },async payload=>{
+    },payload=>{
       if(sb!==client||currentUser?.id!==user.id)return;
-      const peerId=payload.new?.id;
-      refreshChats();
-      if(peerId&&activePeer?.id===peerId&&activeConversation){
-        refreshActivePeerStatus(peerId,activeConversation.id);
-      }
-      if(contactSearch?.value?.trim().length>=2)searchContacts();
+      applyProfilePresenceUpdate(payload.new);
     })
     .subscribe();
 }
@@ -2070,11 +2081,9 @@ async function openConversation(conversation,peer,skipQueueRetry=false) {
         }
         const completeMessage={...message,attachment};
         addMessageToView(completeMessage);
-        await loadMessageReactions([completeMessage],sb,conversation.id);
         cacheConversationMessage(completeMessage);
       }else{
         addMessageToView(message);
-        await loadMessageReactions([message],sb,conversation.id);
         cacheConversationMessage(message);
       }
       refreshChats();
