@@ -190,6 +190,31 @@ function applyTmmWallpaper(wallpaper){
   try{localStorage.setItem(TMM_WALLPAPER_KEY,value)}catch{}
 }
 applyTmmWallpaper(localStorage.getItem(TMM_WALLPAPER_KEY)||"none");
+function applyTmmChatWallpaper(conversationId, wallpaper, persist = false) {
+  if (!conversationId || !currentUser?.id) return false;
+  const preferences = window.TMMChatPreferences;
+  const value = preferences?.normalizeWallpaper(wallpaper) || "none";
+  if (persist && !preferences?.setChatWallpaper(currentUser.id, conversationId, value)) {
+    const previous = preferences?.getChatWallpaper(currentUser.id, conversationId) || "none";
+    const screen = document.querySelector('.conversation-screen[data-screen="conversation"]');
+    if (screen) {
+      if (previous === "none") delete screen.dataset.chatWallpaper;
+      else screen.dataset.chatWallpaper = previous;
+    }
+    const picker = document.getElementById("chat-wallpaper-select");
+    if (picker) picker.value = previous;
+    window.alert("Не удалось сохранить фон на этом устройстве. Проверь доступ к локальному хранилищу.");
+    return false;
+  }
+  const screen = document.querySelector('.conversation-screen[data-screen="conversation"]');
+  if (screen) {
+    if (value === "none") delete screen.dataset.chatWallpaper;
+    else screen.dataset.chatWallpaper = value;
+  }
+  const picker = document.getElementById("chat-wallpaper-select");
+  if (picker) picker.value = value;
+  return true;
+}
 document.getElementById("wallpaper-picker")?.addEventListener("click",event=>{
   const choice=event.target.closest("[data-wallpaper-choice]");
   if(choice)applyTmmWallpaper(choice.dataset.wallpaperChoice);
@@ -2242,6 +2267,7 @@ async function openConversation(conversation,peer,skipQueueRetry=false) {
   if(editTarget){clearEditTarget(true);messageInput.value="";}
   activeConversation=conversation;
   activePeer=peer;
+  applyTmmChatWallpaper(conversation.id, window.TMMChatPreferences?.getChatWallpaper(currentUser?.id, conversation.id));
   typingChannelReady=false;typingSendLastAt=0;clearTimeout(typingReceiveTimer);showPeerTyping(false);
   const conversationPerson=document.getElementById("conversation-person");
   if(conversationPerson)conversationPerson.dataset.viewProfile=peer.id;
@@ -2461,6 +2487,9 @@ document.getElementById("back-to-chats")?.addEventListener("click",()=>{
 document.getElementById("chat-settings")?.addEventListener("click",()=>{
   const panel=document.getElementById("chat-settings-panel");
   if(panel)panel.hidden=!panel.hidden;
+});
+document.getElementById("chat-wallpaper-select")?.addEventListener("change", event => {
+  if (activeConversation?.id && currentUser?.id) applyTmmChatWallpaper(activeConversation.id, event.target.value, true);
 });
 
 const historySearchToggle=document.getElementById("chat-history-search-toggle");

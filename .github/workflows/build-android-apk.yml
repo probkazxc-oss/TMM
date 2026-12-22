@@ -11,6 +11,7 @@ on:
       - "app.js"
       - "image-optimizer.js"
       - "message-utils.js"
+      - "chat-preferences.js"
       - "tests/**"
       - "manifest.webmanifest"
       - "sw.js"
@@ -90,6 +91,7 @@ jobs:
           node --check updater.js
           node --check image-optimizer.js
           node --check message-utils.js
+          node --check chat-preferences.js
           node --check native-gallery.js
           npm test
 

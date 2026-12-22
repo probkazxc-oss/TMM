@@ -58,6 +58,10 @@
           <label><input type="checkbox" id="chat-sound-enabled" checked> Звук уведомлений</label>
           <label><input type="checkbox" id="chat-vibration-enabled" checked> Вибрация</label>
           <label><input type="checkbox" id="chat-preview-enabled" checked> Показывать текст сообщений</label>
+          <label class="chat-wallpaper-row"><span>Фон диалога</span><select id="chat-wallpaper-select" class="setting-select" aria-label="Фон этого диалога">
+            <option value="none">Без фона</option><option value="neon">Neon City</option><option value="forest">Лес</option><option value="space">Космос</option><option value="secret">Секретный</option><option value="gold">Midnight Gold</option>
+          </select></label>
+          <small>Фон сохраняется отдельно для этого чата и аккаунта только на этом устройстве.</small>
           <button class="enable-notifications-button" id="enable-notifications" type="button">Разрешить системные уведомления</button>
           <small>Настройки применяются только к этому диалогу. Звук и вибрация на Android управляются отдельными каналами уведомлений.</small>
         </div>
@@ -131,6 +135,7 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1" defer></script>
   <script src="/image-optimizer.js" defer></script>
   <script src="/message-utils.js" defer></script>
+  <script src="/chat-preferences.js" defer></script>
   <script src="/native-gallery-bridge.js" defer></script>
   <script src="/native-gallery.js" defer></script>
   <script src="/app-version.js" defer></script>
