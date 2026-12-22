@@ -1189,20 +1189,33 @@ function clearReplyTarget(){
   replyComposerPreview.querySelector("span").textContent="";
 }
 async function jumpToRepliedMessage(messageId){
-  if(!messageId)return;
+  if(!messageId||!activeConversation)return;
+  const conversationId=activeConversation.id,userId=currentUser?.id,client=sb;
   let target=[...messageList.querySelectorAll(".message-row")].find(row=>row.dataset.messageId===messageId);
-  if(!target&&sb&&navigator.onLine){
-    const {data,error}=await sb.from("messages")
+  if(!target){
+    const cached=await readTmmCache("messages",messageCacheKey(conversationId));
+    if(client!==sb||currentUser?.id!==userId||activeConversation?.id!==conversationId)return;
+    const cachedMessage=(cached||[]).find(message=>message.id===messageId);
+    if(cachedMessage){
+      addMessageToView(cachedMessage,{autoScroll:false});
+      target=[...messageList.querySelectorAll(".message-row")].find(row=>row.dataset.messageId===messageId);
+    }
+  }
+  if(!target&&client&&navigator.onLine){
+    const {data,error}=await client.from("messages")
       .select("id,client_message_id,conversation_id,sender_id,body,message_type,created_at,edited_at,reply_to_message_id,reply_to_body,reply_to_sender_id,reply_to_message_type")
-      .eq("id",messageId).eq("conversation_id",activeConversation?.id||"").maybeSingle();
+      .eq("id",messageId).eq("conversation_id",conversationId).maybeSingle();
+    if(client!==sb||currentUser?.id!==userId||activeConversation?.id!==conversationId)return;
     if(!error&&data){
       let attachment=null;
-      if(data.message_type==="image"){
-        const result=await sb.from("message_attachments").select("message_id,storage_path,file_name,mime_type,byte_size").eq("message_id",data.id).maybeSingle();
+      if(data.message_type==="image"||data.message_type==="file"){
+        const result=await client.from("message_attachments").select("message_id,storage_path,file_name,mime_type,byte_size").eq("message_id",data.id).maybeSingle();
         attachment=result.data||null;
       }
-      addMessageToView({...data,attachment});
+      if(client!==sb||currentUser?.id!==userId||activeConversation?.id!==conversationId)return;
+      addMessageToView({...data,attachment},{autoScroll:false});
       target=[...messageList.querySelectorAll(".message-row")].find(row=>row.dataset.messageId===messageId);
+      if(target)void mergeAndWriteMessagesCache(conversationId,[{...data,attachment}]);
     }
   }
   if(target){
@@ -1434,7 +1447,13 @@ function addMessageToView(message, options = {}) {
   meta.textContent = timeLabel(message.created_at) + (message.edited_at ? " · изменено" : "") + (message.pending ? " · отправляется" : own ? " · " + receiptLabel(message.receipt) : "");
   bubble.append(meta);
   row.append(bubble);
-  messageList.append(row);
+  const incomingTime=new Date(message.created_at||0).getTime();
+  const incomingId=String(id||"");
+  const insertBefore=[...messageList.querySelectorAll(".message-row")].find(existing=>{
+    const existingTime=new Date(existing._tmmMessage?.created_at||0).getTime();
+    return existingTime>incomingTime||(existingTime===incomingTime&&String(existing.dataset.messageId||"")>incomingId);
+  })||null;
+  messageList.insertBefore(row,insertBefore);
   renderMessageReactions(row);
   if(options.autoScroll!==false&&own)scrollMessageListToLatest(true);
 }
@@ -2092,6 +2111,7 @@ async function openConversation(conversation,peer,skipQueueRetry=false) {
   const settingsPanel=document.getElementById("chat-settings-panel");
   const notificationsToggle=document.getElementById("chat-notifications-enabled");
   if(settingsPanel)settingsPanel.hidden=true;
+  if(historySearchPanel){historySearchRequestId++;historySearchPanel.hidden=true;historySearchInput.value="";historySearchResults.replaceChildren();historySearchMore.hidden=true;}
   const cachedSettings=normalizeChatSettings(chatNotificationSettingsCache.get(currentUser.id+":"+conversation.id));
   const settingsControls={
     "chat-notifications-enabled":cachedSettings.notifications_enabled,
@@ -2281,6 +2301,7 @@ function leaveConversation() {
   }
   activeConversation = null;
   activePeer = null;
+  if(historySearchPanel){historySearchRequestId++;historySearchPanel.hidden=true;}
   showScreen(destination);
 }
 document.getElementById("back-to-chats")?.addEventListener("click",()=>{
@@ -2294,6 +2315,144 @@ document.getElementById("back-to-chats")?.addEventListener("click",()=>{
 document.getElementById("chat-settings")?.addEventListener("click",()=>{
   const panel=document.getElementById("chat-settings-panel");
   if(panel)panel.hidden=!panel.hidden;
+});
+
+const historySearchToggle=document.getElementById("chat-history-search-toggle");
+const historySearchPanel=document.getElementById("chat-history-search-panel");
+const historySearchForm=document.getElementById("chat-history-search-form");
+const historySearchInput=document.getElementById("chat-history-search-input");
+const historySearchStatus=document.getElementById("chat-history-search-status");
+const historySearchResults=document.getElementById("chat-history-search-results");
+const historySearchMore=document.getElementById("chat-history-search-more");
+const HISTORY_SEARCH_PAGE_SIZE=20;
+let historySearchOffset=0,historySearchTerm="",historySearchRequestId=0,historySearchBusy=false;
+
+function historySearchIsCurrent(requestId,conversationId,userId,client){
+  return requestId===historySearchRequestId&&activeConversation?.id===conversationId&&currentUser?.id===userId&&sb===client;
+}
+function renderHistorySearchResult(message){
+  const button=document.createElement("button");
+  button.type="button";
+  button.className="chat-history-search-result";
+  const heading=document.createElement("small");
+  heading.textContent=(message.sender_id===currentUser?.id
+    ?(currentProfile?.display_name||currentProfile?.username||"Вы")
+    :(activePeer?.display_name||activePeer?.username||"Собеседник"))+" · "+timeLabel(message.created_at);
+  const body=document.createElement("span");
+  body.textContent=String(message.body||"").replace(/\s+/g," ").slice(0,180);
+  button.append(heading,body);
+  button.addEventListener("click",async()=>{
+    const selectedId=message.id;
+    historySearchRequestId++;
+    historySearchPanel.hidden=true;
+    await jumpToRepliedMessage(selectedId);
+  });
+  historySearchResults.append(button);
+}
+async function runHistorySearch({append=false}={}){
+  if(!activeConversation||!currentUser||historySearchBusy)return;
+  const term=String(historySearchInput?.value||"").replace(/\s+/g," ").trim().slice(0,120);
+  if(term.length<2){
+    historySearchRequestId++;
+    historySearchOffset=0;
+    historySearchTerm="";
+    historySearchResults.replaceChildren();
+    historySearchMore.hidden=true;
+    historySearchStatus.textContent="Введи не менее двух символов.";
+    return;
+  }
+  if(!append){
+    historySearchRequestId++;
+    historySearchOffset=0;
+    historySearchTerm=term;
+    historySearchResults.replaceChildren();
+  }else if(term!==historySearchTerm){
+    return;
+  }
+  const requestId=historySearchRequestId,conversationId=activeConversation.id,userId=currentUser.id,client=sb;
+  historySearchBusy=true;
+  historySearchMore.disabled=true;
+  historySearchStatus.textContent=append?"Загружаем ещё…":"Ищем в переписке…";
+  try{
+    const [cachedMessages,historyComplete]=await Promise.all([
+      readTmmCache("messages",messageCacheKey(conversationId)),
+      readTmmCache("chatLists",historyCompleteKey(conversationId))
+    ]);
+    if(!historySearchIsCurrent(requestId,conversationId,userId,client))return;
+    const localMatches=(cachedMessages||[])
+      .filter(message=>typeof message.body==="string"&&message.body.toLocaleLowerCase().includes(term.toLocaleLowerCase()))
+      .sort((a,b)=>new Date(b.created_at)-new Date(a.created_at));
+    if(historyComplete||!navigator.onLine||!client){
+      const page=localMatches.slice(historySearchOffset,historySearchOffset+HISTORY_SEARCH_PAGE_SIZE);
+      page.forEach(renderHistorySearchResult);
+      historySearchOffset+=page.length;
+      historySearchMore.hidden=historySearchOffset>=localMatches.length;
+      historySearchStatus.textContent=localMatches.length
+        ?("Найдено в сохранённой истории: "+localMatches.length)
+        :(historyComplete?"Совпадений не найдено.":"В сохранённой части истории совпадений нет.");
+      if(!historyComplete&&!navigator.onLine){
+        historySearchStatus.textContent+=" Для поиска по всей переписке подключись к интернету.";
+      }
+      return;
+    }
+    const pattern=window.TMMMessageUtils?.escapeLikeTerm(term);
+    if(!pattern)throw new Error("Модуль поиска сообщений не загрузился. Перезапусти приложение.");
+    const start=historySearchOffset,end=start+HISTORY_SEARCH_PAGE_SIZE;
+    const {data,error}=await client.from("messages")
+      .select("id,client_message_id,conversation_id,sender_id,body,message_type,created_at,edited_at,reply_to_message_id,reply_to_body,reply_to_sender_id,reply_to_message_type")
+      .eq("conversation_id",conversationId)
+      .not("body","is",null)
+      .ilike("body","%"+pattern+"%")
+      .order("created_at",{ascending:false})
+      .order("id",{ascending:false})
+      .range(start,end);
+    if(!historySearchIsCurrent(requestId,conversationId,userId,client))return;
+    if(error)throw error;
+    const page=(data||[]).slice(0,HISTORY_SEARCH_PAGE_SIZE);
+    page.forEach(renderHistorySearchResult);
+    historySearchOffset+=page.length;
+    historySearchMore.hidden=(data||[]).length<=HISTORY_SEARCH_PAGE_SIZE;
+    historySearchStatus.textContent=historySearchOffset
+      ?("Показано результатов: "+historySearchOffset)
+      :"Совпадений не найдено.";
+  }catch(error){
+    if(historySearchIsCurrent(requestId,conversationId,userId,client)){
+      historySearchStatus.textContent=error?.message||"Не удалось выполнить поиск.";
+      historySearchMore.hidden=true;
+    }
+  }finally{
+    if(historySearchIsCurrent(requestId,conversationId,userId,client)){
+      historySearchBusy=false;
+      historySearchMore.disabled=false;
+    }else if(requestId===historySearchRequestId){
+      historySearchBusy=false;
+      historySearchMore.disabled=false;
+    }
+  }
+}
+historySearchToggle?.addEventListener("click",()=>{
+  const opening=historySearchPanel.hidden;
+  document.getElementById("chat-settings-panel").hidden=true;
+  historySearchPanel.hidden=!opening;
+  if(opening){
+    historySearchInput.value="";
+    historySearchRequestId++;
+    historySearchOffset=0;
+    historySearchTerm="";
+    historySearchResults.replaceChildren();
+    historySearchMore.hidden=true;
+    historySearchStatus.textContent="Введи не менее двух символов.";
+    historySearchInput.focus();
+  }else historySearchRequestId++;
+});
+historySearchForm?.addEventListener("submit",event=>{
+  event.preventDefault();
+  void runHistorySearch();
+});
+historySearchMore?.addEventListener("click",()=>void runHistorySearch({append:true}));
+historySearchPanel?.querySelector("[data-history-search-close]")?.addEventListener("click",()=>{
+  historySearchRequestId++;
+  historySearchPanel.hidden=true;
 });
 [
   ["chat-notifications-enabled","notifications_enabled"],
