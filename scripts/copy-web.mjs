@@ -4,6 +4,8 @@ import { build } from "esbuild";
 const files = [
   "index.html",
   "styles.css",
+  "appearance.js",
+  "network-preferences.js",
   "image-optimizer.js",
   "message-utils.js",
   "chat-preferences.js",
