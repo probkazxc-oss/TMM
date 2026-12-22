@@ -89,7 +89,12 @@
           <div class="profile-editor-actions"><button class="primary-button" id="save-profile-button" type="button">Сохранить</button><button class="secondary-button" id="cancel-profile-edit" type="button">Свернуть</button></div><p class="profile-editor-status" id="profile-editor-status" role="status"></p>
         </section>
         <div class="settings-section-title">ОФОРМЛЕНИЕ</div>
-        <div class="settings-group"><label class="settings-row" for="tmm-theme"><span><b>Тема оформления</b><small>Настройка внешнего вида приложения</small></span><select class="setting-select" id="tmm-theme"><option value="dark">Тёмная</option><option value="light">Светлая</option></select></label></div>
+        <div class="settings-group">
+          <label class="settings-row" for="tmm-style"><span><b>Стиль приложения</b><small>Определяет набор доступных тем и визуальный характер</small></span><select class="setting-select" id="tmm-style"><option value="classic">Классический</option><option value="military">Военный</option></select></label>
+          <label class="settings-row" for="tmm-theme"><span><b>Тема оформления</b><small>Темы меняются в зависимости от выбранного стиля</small></span><select class="setting-select" id="tmm-theme"><option value="dark">Тёмная</option><option value="light">Светлая</option></select></label>
+        </div>
+        <div class="settings-section-title">СЕТЬ И ТРАФИК</div>
+        <div class="settings-group"><label class="settings-row setting-toggle-row" for="tmm-data-saver"><span><b>Экономия трафика</b><small>Не скачивать фотографии автоматически. Нажми на фото, чтобы загрузить его вручную.</small></span><input class="setting-toggle" id="tmm-data-saver" type="checkbox"></label></div>
         <div class="settings-section-title">ФОН ПРИЛОЖЕНИЯ</div>
         <p class="settings-note wallpaper-note">Выбери изображение. Цвета панелей, сообщений и акцентов подстроятся автоматически.</p>
         <div class="wallpaper-grid" id="wallpaper-picker" role="group" aria-label="Фон приложения">
@@ -133,6 +138,8 @@
 <nav class="bottom-nav" aria-label="Основная навигация"><button class="nav-item selected" data-go="chats"><span class="nav-icon">▤</span><span>Чаты</span><span class="nav-unread-badge" id="nav-unread-count" hidden></span></button><button class="nav-item" data-go="contacts"><span class="nav-icon">♙</span><span>Контакты</span></button><button class="nav-item" data-go="profile"><span class="nav-icon">◉</span><span>Профиль</span></button></nav>
   </div>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1" defer></script>
+  <script src="/appearance.js" defer></script>
+  <script src="/network-preferences.js" defer></script>
   <script src="/image-optimizer.js" defer></script>
   <script src="/message-utils.js" defer></script>
   <script src="/chat-preferences.js" defer></script>
