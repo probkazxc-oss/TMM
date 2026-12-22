@@ -389,6 +389,49 @@ jobs:
           test -n "$APKSIGNER"
           "$APKSIGNER" verify android/app/build/outputs/apk/release/app-release.apk
 
+      - name: Publish APK into repository downloads folder
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          APP_VERSION=$(node -p 'require("./package.json").version')
+          APK_PATH="android/app/build/outputs/apk/release/app-release.apk"
+          APK_NAME="TMM-${APP_VERSION}-build-${GITHUB_RUN_NUMBER}.apk"
+          python3 - "$APK_PATH" "$APK_NAME" "$GITHUB_REPOSITORY" "$GITHUB_REF_NAME" "$GITHUB_RUN_NUMBER" <<'PY'
+          import base64
+          import hashlib
+          import json
+          import os
+          import subprocess
+          import sys
+          from pathlib import Path
+
+          apk_path, apk_name, repository, branch, run_number = sys.argv[1:]
+          apk = Path(apk_path).read_bytes()
+          if not apk or len(apk) > 100 * 1024 * 1024:
+              raise SystemExit(f"APK size is invalid for GitHub Contents API: {len(apk)} bytes")
+          digest = hashlib.sha256(apk).hexdigest()
+          entries = [
+              (apk_name, apk),
+              (apk_name + ".sha256", f"{digest}  {apk_name}\\n".encode("utf-8")),
+          ]
+          for index, (name, data) in enumerate(entries):
+              payload = {
+                  "message": f"Add TMM {name} from build {run_number}",
+                  "content": base64.b64encode(data).decode("ascii"),
+                  "branch": branch,
+              }
+              payload_path = Path(os.environ["RUNNER_TEMP"]) / f"tmm-upload-{index}.json"
+              payload_path.write_text(json.dumps(payload), encoding="utf-8")
+              endpoint = f"repos/{repository}/contents/downloads/apk/{name}"
+              subprocess.run(
+                  ["gh", "api", "--method", "PUT", endpoint, "--input", str(payload_path)],
+                  check=True,
+              )
+          print(f"Uploaded downloads/apk/{apk_name}")
+          print(f"SHA-256: {digest}")
+          PY
+
       - name: Publish APK and update metadata to Supabase Storage
         if: github.ref == 'refs/heads/main'
         env:
