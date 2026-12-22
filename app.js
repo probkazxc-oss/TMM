@@ -780,7 +780,7 @@ messageInput.addEventListener("keydown",event=>{if(event.key==="Escape"&&editTar
 const selectionToolbar = document.createElement("div");
 selectionToolbar.className = "message-selection-toolbar";
 selectionToolbar.hidden = true;
-selectionToolbar.innerHTML = '<span class="selection-count">Выбрано: 0</span><button type="button" data-selection-copy>Копировать</button><button type="button" data-selection-reply>Ответить</button><button type="button" data-selection-edit>Изменить</button><button type="button" data-selection-delete>Удалить</button><button type="button" data-selection-cancel aria-label="Отменить выделение">Отмена</button>';
+selectionToolbar.innerHTML = '<span class="selection-count">Выбрано: 0</span><button type="button" data-selection-copy>Копировать</button><button type="button" data-selection-forward>Переслать</button><button type="button" data-selection-reply>Ответить</button><button type="button" data-selection-edit>Изменить</button><button type="button" data-selection-delete>Удалить</button><button type="button" data-selection-cancel aria-label="Отменить выделение">Отмена</button>';
 messageList.parentElement.insertBefore(selectionToolbar,messageList);
 function renderMessageSelection(){
   messageList.querySelectorAll(".message-row").forEach(row=>row.classList.toggle("selected",selectedMessages.has(row)));
@@ -791,6 +791,11 @@ function renderMessageSelection(){
   selectionToolbar.querySelector("[data-selection-delete]").hidden=!rows.length||rows.some(row=>row._tmmMessage?.sender_id!==currentUser?.id);
   selectionToolbar.querySelector("[data-selection-reply]").hidden=rows.length!==1||!rows[0]?true:!rows[0]._tmmMessage?.id;
 selectionToolbar.querySelector("[data-selection-edit]").hidden=rows.length!==1||!rows[0]||rows[0]._tmmMessage?.sender_id!==currentUser?.id||rows[0]._tmmMessage?.message_type==="image"||typeof rows[0]._tmmMessage?.body!=="string"||rows[0]._tmmMessage?.pending||!rows[0]._tmmMessage?.id;
+  const canForward=rows.length>0&&rows.length<=10&&rows.every(row=>row._tmmMessage?.message_type==="text"&&typeof row._tmmMessage?.body==="string"&&row._tmmMessage.body.trim());
+  const forwardButton=selectionToolbar.querySelector("[data-selection-forward]");
+  forwardButton.hidden=rows.length===0;
+  forwardButton.disabled=!canForward;
+  forwardButton.title=canForward?"":"Выбери до 10 текстовых сообщений";
 }
 function toggleMessageSelection(row){
   if(!row)return;
@@ -856,6 +861,144 @@ selectionToolbar.querySelector("[data-selection-copy]").addEventListener("click"
   }else{
     window.alert("Не удалось скопировать сообщения. Проверь разрешение буфера обмена Android.");
   }
+});
+
+const forwardMessageModal=document.getElementById("forward-message-modal");
+const forwardChatOptions=document.getElementById("forward-chat-options");
+const forwardMessageStatus=document.getElementById("forward-message-status");
+let forwardSourceMessages=[];
+function closeForwardMessageModal(){
+  if(forwardMessageModal)forwardMessageModal.hidden=true;
+  forwardSourceMessages=[];
+}
+function renderForwardChatOptions(items){
+  forwardChatOptions.replaceChildren();
+  const destinations=(items||[]).filter(item=>item?.conversation?.id&&item.conversation.id!==activeConversation?.id);
+  if(!destinations.length){
+    const empty=document.createElement("p");
+    empty.className="forward-chat-empty";
+    empty.textContent="Других диалогов пока нет.";
+    forwardChatOptions.append(empty);
+    return;
+  }
+  destinations.forEach(item=>{
+    const peer=item.peer||{};
+    const button=document.createElement("button");
+    button.type="button";
+    button.className="forward-chat-option";
+    const avatar=document.createElement("span");
+    avatar.className="forward-chat-avatar";
+    avatar.textContent=String(peer.display_name||peer.username||"Т").trim().slice(0,1).toUpperCase()||"Т";
+    const copy=document.createElement("span");
+    copy.className="forward-chat-copy";
+    const name=document.createElement("b");
+    name.textContent=peer.display_name||peer.username||"Пользователь";
+    const preview=document.createElement("small");
+    preview.textContent=item.last?.message_type==="image"?"Фотография":(item.last?.body||"Открыть диалог");
+    copy.append(name,preview);
+    const arrow=document.createElement("span");
+    arrow.className="forward-chat-arrow";
+    arrow.textContent="›";
+    button.append(avatar,copy,arrow);
+    button.addEventListener("click",()=>void sendForwardedMessages(item.conversation.id));
+    forwardChatOptions.append(button);
+  });
+}
+async function openForwardMessageModal(){
+  const rows=[...selectedMessages].filter(row=>row.isConnected);
+  const messages=rows.map(row=>row._tmmMessage).filter(Boolean);
+  if(!messages.length||!activeConversation||!currentUser)return;
+  if(messages.length>10){
+    window.alert("За один раз можно переслать не больше 10 сообщений.");
+    return;
+  }
+  if(messages.some(message=>message.message_type!=="text"||typeof message.body!=="string"||!message.body.trim())){
+    window.alert("Сейчас можно пересылать только текстовые сообщения. Фото и файлы добавим отдельным безопасным этапом.");
+    return;
+  }
+  const sourceConversationId=activeConversation.id;
+  const userId=currentUser.id,client=sb;
+  forwardSourceMessages=window.TMMMessageUtils.sortMessagesChronologically(messages);
+  sendTypingState(false);
+  forwardMessageModal.hidden=false;
+  forwardMessageStatus.textContent="Загружаем список чатов…";
+  forwardChatOptions.replaceChildren();
+  let chats=await readTmmCache("chatLists",userId);
+  if((!Array.isArray(chats)||!chats.length)&&client&&navigator.onLine){
+    await refreshChats();
+    chats=await readTmmCache("chatLists",userId);
+  }
+  if(client!==sb||currentUser?.id!==userId||activeConversation?.id!==sourceConversationId){
+    closeForwardMessageModal();
+    return;
+  }
+  renderForwardChatOptions(Array.isArray(chats)?chats:[]);
+  forwardMessageStatus.textContent=forwardChatOptions.querySelector(".forward-chat-option")
+    ?"Выбери диалог для пересылки: "+messages.length
+    :"Выбери другой чат для пересылки.";
+}
+async function sendForwardedMessages(destinationConversationId){
+  const client=sb,userId=currentUser?.id,sourceMessages=forwardSourceMessages.slice();
+  if(!client||!userId||!destinationConversationId||!sourceMessages.length)return;
+  const chats=await readTmmCache("chatLists",userId);
+  if(client!==sb||currentUser?.id!==userId)return;
+  if(!(chats||[]).some(item=>item?.conversation?.id===destinationConversationId)){
+    forwardMessageStatus.textContent="Этот чат больше недоступен. Обнови список чатов.";
+    return;
+  }
+  const now=Date.now();
+  const payloads=sourceMessages.map((message,index)=>{
+    const author=message.sender_id===userId
+      ?(currentProfile?.display_name||currentProfile?.username||"Вы")
+      :(activePeer?.display_name||activePeer?.username||"Собеседник");
+    return {
+      client_message_id:crypto.randomUUID(),
+      conversation_id:destinationConversationId,
+      sender_id:userId,
+      body:window.TMMMessageUtils.formatForwardedText(message,author),
+      message_type:"text",
+      created_at:new Date(now+index).toISOString()
+    };
+  });
+  forwardChatOptions.querySelectorAll("button").forEach(button=>button.disabled=true);
+  forwardMessageStatus.textContent="Пересылаем сообщения…";
+  if(!navigator.onLine){
+    const queue=queuedMessages();
+    queue.push(...payloads);
+    saveQueuedMessages(queue);
+    closeForwardMessageModal();
+    clearMessageSelection();
+    window.alert("Сообщения добавлены в очередь и отправятся после восстановления интернета.");
+    return;
+  }
+  const {data,error}=await client.from("messages")
+    .upsert(payloads,{onConflict:"sender_id,client_message_id"})
+    .select("id,client_message_id,conversation_id,sender_id,body,message_type,created_at,edited_at");
+  if(client!==sb||currentUser?.id!==userId)return;
+  if(error){
+    const queue=queuedMessages();
+    queue.push(...payloads);
+    saveQueuedMessages(queue);
+    closeForwardMessageModal();
+    clearMessageSelection();
+    window.alert("Не удалось отправить сразу. Сообщения сохранены в очереди и будут повторены.");
+    console.warn("TMM message forwarding queued after request failure:",error.message);
+    return;
+  }
+  const delivered=Array.isArray(data)?data:payloads;
+  await mergeAndWriteMessagesCache(destinationConversationId,delivered);
+  if(client!==sb||currentUser?.id!==userId)return;
+  const latest=delivered.slice().sort((a,b)=>new Date(b.created_at)-new Date(a.created_at))[0];
+  if(latest)await applyChatListMessageUpdate(latest);
+  closeForwardMessageModal();
+  clearMessageSelection();
+  window.alert("Переслано сообщений: "+payloads.length+".");
+}
+selectionToolbar.querySelector("[data-selection-forward]").addEventListener("click",()=>void openForwardMessageModal());
+document.getElementById("forward-message-close")?.addEventListener("click",closeForwardMessageModal);
+document.getElementById("forward-message-cancel")?.addEventListener("click",closeForwardMessageModal);
+forwardMessageModal?.addEventListener("click",event=>{
+  if(event.target===forwardMessageModal)closeForwardMessageModal();
 });
 selectionToolbar.querySelector("[data-selection-edit]").addEventListener("click",()=>{
   const row=[...selectedMessages].find(item=>item.isConnected);
@@ -2638,12 +2781,22 @@ messageForm?.addEventListener("submit",async event=>{
 });
 async function flushPendingMessages(){
   if(!sb||!currentUser||!navigator.onLine)return;
-  const queue=queuedMessages();if(!queue.length)return;
+  const client=sb,userId=currentUser.id,queue=queuedMessages();
+  if(!queue.length)return;
+  const groups=new Map();
+  queue.forEach(item=>{
+    const key=item.conversation_id||"";
+    if(!groups.has(key))groups.set(key,[]);
+    groups.get(key).push(item);
+  });
   const remaining=[];
-  for(const item of queue){
-    const {error}=await sb.from("messages").upsert(item,{onConflict:"sender_id,client_message_id"});
-    if(error)remaining.push(item);
+  for(const batch of groups.values()){
+    if(client!==sb||currentUser?.id!==userId)return;
+    const {error}=await client.from("messages").upsert(batch,{onConflict:"sender_id,client_message_id"});
+    if(client!==sb||currentUser?.id!==userId)return;
+    if(error)remaining.push(...batch);
   }
+  if(client!==sb||currentUser?.id!==userId)return;
   saveQueuedMessages(remaining);
   if(activeConversation)await openConversation(activeConversation,activePeer,true);
   refreshChats();
@@ -2813,13 +2966,27 @@ profileNavItem?.addEventListener("click",event=>{
 profileNavItem?.addEventListener("contextmenu",event=>event.preventDefault());
 accountOverlay.addEventListener("click",event=>{if(event.target===accountOverlay)accountOverlay.hidden=true});
 accountOverlay.querySelector(".account-close").addEventListener("click",()=>accountOverlay.hidden=true);
-document.addEventListener("keydown",event=>{if(event.key==="Escape")accountOverlay.hidden=true});
+document.addEventListener("keydown",event=>{
+  if(event.key!=="Escape")return;
+  if(forwardMessageModal&&!forwardMessageModal.hidden)closeForwardMessageModal();
+  else if(historySearchPanel&&!historySearchPanel.hidden){historySearchRequestId++;historySearchPanel.hidden=true;}
+  else accountOverlay.hidden=true;
+});
 
 function handleTmmBackNavigation(){
   if(window.TMMNativeGallery?.handleNativeBack?.())return true;
   if(!imageViewer.hidden){
     if(window.history.state?.tmmBack)window.history.back();
     else closeImageViewer();
+    return true;
+  }
+  if(forwardMessageModal&&!forwardMessageModal.hidden){
+    closeForwardMessageModal();
+    return true;
+  }
+  if(historySearchPanel&&!historySearchPanel.hidden){
+    historySearchRequestId++;
+    historySearchPanel.hidden=true;
     return true;
   }
   if(selectionBackEntry){

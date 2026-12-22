@@ -118,7 +118,15 @@
         <div id="person-profile-content"></div>
       </section>
     </div>
-    <nav class="bottom-nav" aria-label="Основная навигация"><button class="nav-item selected" data-go="chats"><span class="nav-icon">▤</span><span>Чаты</span><span class="nav-unread-badge" id="nav-unread-count" hidden></span></button><button class="nav-item" data-go="contacts"><span class="nav-icon">♙</span><span>Контакты</span></button><button class="nav-item" data-go="profile"><span class="nav-icon">◉</span><span>Профиль</span></button></nav>
+    <div class="forward-message-modal" id="forward-message-modal" hidden>
+  <section class="forward-message-sheet" role="dialog" aria-modal="true" aria-labelledby="forward-message-title">
+    <div class="forward-message-heading"><b id="forward-message-title">Переслать сообщения</b><button type="button" id="forward-message-close" aria-label="Закрыть">×</button></div>
+    <p class="forward-message-status" id="forward-message-status" role="status">Выбери чат-получатель.</p>
+    <div class="forward-chat-options" id="forward-chat-options"></div>
+    <button type="button" class="secondary-button forward-message-cancel" id="forward-message-cancel">Отмена</button>
+  </section>
+</div>
+<nav class="bottom-nav" aria-label="Основная навигация"><button class="nav-item selected" data-go="chats"><span class="nav-icon">▤</span><span>Чаты</span><span class="nav-unread-badge" id="nav-unread-count" hidden></span></button><button class="nav-item" data-go="contacts"><span class="nav-icon">♙</span><span>Контакты</span></button><button class="nav-item" data-go="profile"><span class="nav-icon">◉</span><span>Профиль</span></button></nav>
   </div>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1" defer></script>
   <script src="/image-optimizer.js" defer></script>
