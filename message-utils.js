@@ -30,12 +30,11 @@
     const body = message.body.trim();
     if (!body) return "";
     const author = String(authorName || "участника")
-      .replace(/[\\s\\u0000-\\u001f]+/g, " ")
+      .replace(/[\s\u0000-\u001f]+/g, " ")
       .trim()
       .slice(0, 64) || "участника";
-    return "Переслано от " + author + "\\n\\n" + body;
+    return "Переслано от " + author + "\n\n" + body;
   }
-
   function formatMessagesForClipboard(messages, options = {}) {
     const rows = sortMessagesChronologically(messages).filter(message => messageText(message));
 

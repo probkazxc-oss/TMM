@@ -61,10 +61,10 @@ test("sorts selected messages chronologically with stable id fallback", () => {
   assert.deepEqual(rows.map(row => row.id), ["a", "b", "c"]);
 });
 
-test("formats only text messages for forwarding and keeps line breaks", () => {
+test("formats only text messages for forwarding and keeps real line breaks", () => {
   assert.equal(
-    utils.formatForwardedText({ message_type: "text", body: "  Первая строка\\nВторая строка  " }, "Иван"),
-    "Переслано от Иван\\n\\nПервая строка\\nВторая строка"
+    utils.formatForwardedText({ message_type: "text", body: "  Первая строка\nВторая строка  " }, "Иван"),
+    "Переслано от Иван\n\nПервая строка\nВторая строка"
   );
   assert.equal(utils.formatForwardedText({ message_type: "image", body: "" }, "Иван"), "");
   assert.equal(utils.formatForwardedText({ message_type: "text", body: "   " }, "Иван"), "");
@@ -72,11 +72,11 @@ test("formats only text messages for forwarding and keeps line breaks", () => {
 
 test("normalizes sender labels in forwarded message headers", () => {
   assert.equal(
-    utils.formatForwardedText({ message_type: "text", body: "Текст" }, "  Иван\\nПетров  "),
-    "Переслано от Иван Петров\\n\\nТекст"
+    utils.formatForwardedText({ message_type: "text", body: "Текст" }, "  Иван\nПетров  "),
+    "Переслано от Иван Петров\n\nТекст"
   );
   assert.equal(
     utils.formatForwardedText({ message_type: "text", body: "Текст" }, ""),
-    "Переслано от участника\\n\\nТекст"
+    "Переслано от участника\n\nТекст"
   );
 });
