@@ -413,7 +413,7 @@ jobs:
           digest = hashlib.sha256(apk).hexdigest()
           entries = [
               (apk_name, apk),
-              (apk_name + ".sha256", f"{digest}  {apk_name}\\n".encode("utf-8")),
+              (apk_name + ".sha256", f"{digest}  {apk_name}\n".encode("utf-8")),
           ]
           for index, (name, data) in enumerate(entries):
               payload = {
