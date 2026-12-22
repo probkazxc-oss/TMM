@@ -32,6 +32,10 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: tmm-android-build-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -51,6 +55,30 @@ jobs:
 
       - name: Install locked dependencies
         run: npm ci
+
+      - name: Report dependency audit
+        run: |
+          npm audit --json > npm-audit-report.json || true
+          node - <<'NODE'
+          const fs = require("node:fs");
+          const report = JSON.parse(fs.readFileSync("npm-audit-report.json", "utf8"));
+          console.log("npm audit summary:", JSON.stringify(report.metadata?.vulnerabilities || {}));
+          for (const [name, item] of Object.entries(report.vulnerabilities || {})) {
+            console.log(JSON.stringify({
+              package: name,
+              severity: item.severity,
+              range: item.range,
+              fixAvailable: item.fixAvailable,
+              via: (item.via || []).map(advisory =>
+                typeof advisory === "string" ? advisory : {
+                  title: advisory.title,
+                  url: advisory.url,
+                  range: advisory.range
+                }
+              )
+            }));
+          }
+          NODE
 
       - name: Build web assets
         run: npm run build
