@@ -516,7 +516,7 @@ body[data-wallpaper="secret"] .media-picker-sheet>button .media-action-icon{back
 
 
 /* Per-chat wallpapers are local-only and do not change the app-wide theme. */
-.conversation-screen{background-color:var(--bg);background-position:center;background-size:cover;background-repeat:no-repeat}
+.conversation-screen{background-color:transparent;background-position:center;background-size:cover;background-repeat:no-repeat}
 .conversation-screen[data-chat-wallpaper="neon"]{background-image:linear-gradient(180deg,rgba(6,9,24,.42),rgba(6,9,24,.56)),url("/assets/wallpapers/neon-city.svg")}
 .conversation-screen[data-chat-wallpaper="forest"]{background-image:linear-gradient(180deg,rgba(4,20,14,.42),rgba(4,20,14,.56)),url("/assets/wallpapers/mystic-forest.svg")}
 .conversation-screen[data-chat-wallpaper="space"]{background-image:linear-gradient(180deg,rgba(8,7,27,.42),rgba(8,7,27,.56)),url("/assets/wallpapers/deep-space.svg")}
