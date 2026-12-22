@@ -168,15 +168,47 @@ function setBusy(busy) {
     : authMode === "register" ? "Создать аккаунт" : "Войти";
 }
 
-const TMM_THEME_KEY="tmm-theme";
-function applyTmmTheme(theme){
-  const value=theme==="light"?"light":"dark";
-  document.body.dataset.theme=value;
-  const picker=document.getElementById("tmm-theme");
-  if(picker)picker.value=value;
-  try{localStorage.setItem(TMM_THEME_KEY,value)}catch{}
+const TMM_APPEARANCE=window.TMMAppearance;
+const TMM_NETWORK=window.TMMNetworkPreferences;
+const TMM_THEME_KEY=TMM_APPEARANCE?.themeKey||"tmm-theme";
+const TMM_STYLE_KEY=TMM_APPEARANCE?.styleKey||"tmm-app-style-v1";
+function renderAppearanceControls(preferences){
+  const stylePicker=document.getElementById("tmm-style");
+  const themePicker=document.getElementById("tmm-theme");
+  if(stylePicker)stylePicker.value=preferences.style;
+  if(themePicker){
+    const themes=TMM_APPEARANCE?.getThemes(preferences.style)||[{value:"dark",label:"Тёмная"},{value:"light",label:"Светлая"}];
+    themePicker.replaceChildren(...themes.map(item=>{
+      const option=document.createElement("option");option.value=item.value;option.textContent=item.label;return option;
+    }));
+    themePicker.value=preferences.theme;
+  }
 }
+function applyTmmTheme(theme){
+  const style=document.body.dataset.style||localStorage.getItem(TMM_STYLE_KEY)||"classic";
+  const preferences=TMM_APPEARANCE?.apply(style,theme,document.body)||{style:"classic",theme:theme==="light"?"light":"dark"};
+  document.body.dataset.style=preferences.style;
+  document.body.dataset.theme=preferences.theme;
+  renderAppearanceControls(preferences);
+  try{localStorage.setItem(TMM_STYLE_KEY,preferences.style);localStorage.setItem(TMM_THEME_KEY,preferences.theme)}catch{}
+}
+function applyTmmStyle(style){
+  const currentTheme=document.body.dataset.theme||localStorage.getItem(TMM_THEME_KEY)||"dark";
+  const preferences=TMM_APPEARANCE?.apply(style,currentTheme,document.body)||{style:"classic",theme:"dark"};
+  document.body.dataset.style=preferences.style;
+  document.body.dataset.theme=preferences.theme;
+  renderAppearanceControls(preferences);
+  try{localStorage.setItem(TMM_STYLE_KEY,preferences.style);localStorage.setItem(TMM_THEME_KEY,preferences.theme)}catch{}
+}
+applyTmmStyle(localStorage.getItem(TMM_STYLE_KEY)||"classic");
 applyTmmTheme(localStorage.getItem(TMM_THEME_KEY)||"dark");
+const dataSaverToggle=document.getElementById("tmm-data-saver");
+if(dataSaverToggle)dataSaverToggle.checked=!!TMM_NETWORK?.getDataSaver();
+dataSaverToggle?.addEventListener("change",()=>{
+  const saved=TMM_NETWORK?.setDataSaver(dataSaverToggle.checked);
+  if(!saved){dataSaverToggle.checked=!!TMM_NETWORK?.getDataSaver();window.alert("Не удалось сохранить режим экономии трафика на этом устройстве.");}
+});
+document.getElementById("tmm-style")?.addEventListener("change",event=>applyTmmStyle(event.target.value));
 const TMM_WALLPAPER_KEY="tmm-wallpaper-v1";
 const TMM_WALLPAPERS=new Set(["none","neon","forest","space","secret","gold"]);
 function applyTmmWallpaper(wallpaper){
@@ -1212,7 +1244,7 @@ function attachmentCacheKey(userId,messageId){return userId+":"+messageId;}
 const attachmentLoadPromises=new Map();
 const attachmentBlobCache=new Map();
 const attachmentObjectUrls=new Map();
-async function setMessageImageSource(image,message){
+async function setMessageImageSource(image,message,forceLoad=false){
   if(!image||!message?.id||!message.attachment?.storage_path)return;
   const userId=currentUser?.id;
   if(!userId)return;
@@ -1220,6 +1252,9 @@ async function setMessageImageSource(image,message){
   const applyBlob=blob=>{
     if(!(blob instanceof Blob))return;
     attachmentBlobCache.set(cacheKey,blob);
+    image.dataset.tmmDeferred="false";
+    image.classList.remove("message-image-deferred");
+    image.removeAttribute("title");
     if(!image.isConnected)return;
     let objectUrl=attachmentObjectUrls.get(cacheKey);
     if(!objectUrl){objectUrl=URL.createObjectURL(blob);attachmentObjectUrls.set(cacheKey,objectUrl);}
@@ -1237,6 +1272,13 @@ async function setMessageImageSource(image,message){
     if(inMemory instanceof Blob){applyBlob(inMemory);return;}
     const cached=await readTmmCache("attachments",cacheKey);
     if(cached instanceof Blob){applyBlob(cached);return;}
+    if(TMM_NETWORK?.shouldAutoLoadMedia({dataSaver:TMM_NETWORK.getDataSaver(),cached:false})===false&&!forceLoad){
+      image.dataset.tmmDeferred="true";
+      image.classList.add("message-image-deferred");
+      image.title="Фото не загружено для экономии трафика. Нажми, чтобы скачать.";
+      image.setAttribute("aria-label","Загрузить фотографию");
+      return;
+    }
     if(!sb||!navigator.onLine)return;
     let loading=attachmentLoadPromises.get(cacheKey);
     if(!loading){
@@ -1258,6 +1300,7 @@ async function setMessageImageSource(image,message){
     const blob=await loading;
     applyBlob(blob);
   }catch(error){
+    if(image?.isConnected&&forceLoad){image.dataset.tmmDeferred="true";image.classList.add("message-image-deferred");}
     console.warn("TMM attachment cache failed:",error?.message||error);
   }finally{
     const current=attachmentLoadPromises.get(cacheKey);
@@ -1534,7 +1577,7 @@ function addMessageToView(message, options = {}) {
           image.className="message-image";
           image.alt=message.attachment.file_name||"Фотография";
           image.loading="lazy";
-          image.addEventListener("click",event=>{event.stopPropagation();openImageViewer(image);});
+          image.addEventListener("click",event=>{event.stopPropagation();if(image.dataset.tmmDeferred==="true"){void setMessageImageSource(image,existingRow._tmmMessage,true);return;}openImageViewer(image);});
           image.addEventListener("load",()=>scrollMessageListToLatest(pinChatToLatest),{once:true});
           const meta=existingRow.querySelector(".message-meta");
           existingRow.querySelector(".message-bubble")?.insertBefore(image,meta||null);
@@ -1586,6 +1629,7 @@ function addMessageToView(message, options = {}) {
     image.loading = "lazy";
     image.addEventListener("click", event => {
       event.stopPropagation();
+      if(image.dataset.tmmDeferred==="true"){void setMessageImageSource(image,message,true);return;}
       openImageViewer(image);
     });
     image.addEventListener("load",()=>scrollMessageListToLatest(pinChatToLatest),{once:true});
