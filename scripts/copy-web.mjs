@@ -7,6 +7,8 @@ const files = [
   "appearance.js",
   "network-preferences.js",
   "voice-message-utils.js",
+  "tactical-map-utils.js",
+  "tactical-map.js",
   "image-optimizer.js",
   "message-utils.js",
   "chat-preferences.js",

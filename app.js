@@ -938,6 +938,142 @@ voiceCancelButton?.addEventListener("click",cancelVoiceDraft);
 voiceSendButton?.addEventListener("click",()=>void sendVoiceMessage());
 window.addEventListener("tmm:screen-change",event=>{if(event.detail?.screen!=="conversation"&&voiceRecorder?.state==="recording")stopVoiceRecording();});
 window.addEventListener("online",()=>{if(voiceBlob)voiceStatus.textContent="Связь восстановлена. Голосовое можно отправить.";});
+const tacticalMapOverlay=document.getElementById("tactical-map-overlay");
+const tacticalMapCanvas=document.getElementById("tactical-map-canvas");
+const tacticalMapStatus=document.getElementById("tactical-map-status");
+const tacticalMapHint=document.getElementById("tactical-map-hint");
+let tacticalMapInstance=null,tacticalMapMarkerMode=false,tacticalMapRouteMode=false,tacticalMapRouteDraft=[];
+function getConversationMapItems(){
+  const markers=[],routes=[];
+  for(const row of messageList.querySelectorAll(".message-row")){
+    const message=row._tmmMessage,parsed=window.TMMMapUtils?.parseMapMessage(message?.body);
+    if(!parsed)continue;
+    const author=message.sender_id===currentUser?.id?"Вы":(activePeer?.display_name||"Собеседник");
+    if(parsed.type==="route")routes.push({points:parsed.points,label:author});
+    else markers.push({...parsed.points[0],label:(parsed.type==="location"?author+" · точка":parsed.label+" · "+author),kind:parsed.type});
+  }
+  return {markers,routes};
+}
+function refreshTacticalMapItems(){
+  if(!tacticalMapInstance)return;
+  const items=getConversationMapItems(),routes=[...items.routes];
+  if(tacticalMapRouteDraft.length>1)routes.push({points:tacticalMapRouteDraft,draft:true});
+  tacticalMapInstance.setMarkers(items.markers);tacticalMapInstance.setRoutes(routes);
+  tacticalMapStatus.textContent="Метки: "+items.markers.length+" · маршруты: "+items.routes.length;
+}
+function sendTacticalMapMessage(text){
+  if(!activeConversation||!currentUser)return;
+  if(messageInput.disabled){window.alert("Сначала заверши запись голосового сообщения.");return;}
+  if(messageInput.value.trim()){window.alert("Сначала отправь или скопируй текущий черновик сообщения.");return;}
+  clearReplyTarget();messageInput.value=text;messageForm.requestSubmit();window.setTimeout(refreshTacticalMapItems,900);
+}
+function getDeviceLocation(){
+  return new Promise((resolve,reject)=>{
+    if(!navigator.geolocation){reject(new Error("Геолокация недоступна на этом устройстве."));return;}
+    navigator.geolocation.getCurrentPosition(
+      position=>resolve({lat:position.coords.latitude,lon:position.coords.longitude}),
+      error=>reject(new Error(error.code===1?"Нет разрешения на местоположение.":error.code===3?"Не удалось определить местоположение вовремя.":"Не удалось определить местоположение.")),
+      {enableHighAccuracy:true,timeout:15000,maximumAge:60000}
+    );
+  });
+}
+function closeTacticalMap(){
+  if(tacticalMapInstance){tacticalMapInstance.destroy();tacticalMapInstance=null;}
+  tacticalMapOverlay.hidden=true;tacticalMapMarkerMode=false;tacticalMapRouteMode=false;tacticalMapRouteDraft=[];
+  document.getElementById("tactical-map-marker").classList.remove("active");
+  document.getElementById("tactical-map-route").classList.remove("active");
+  document.getElementById("tactical-map-send-route").hidden=true;
+  document.getElementById("tactical-map-cancel-route").hidden=true;
+}
+function openTacticalMap(focusData=null){
+  if(!activeConversation||!currentUser)return;
+  if(voiceRecorder?.state==="recording")stopVoiceRecording();
+  tacticalMapOverlay.hidden=false;tacticalMapMarkerMode=false;tacticalMapRouteMode=false;tacticalMapRouteDraft=[];
+  document.getElementById("tactical-map-marker").classList.remove("active");
+  document.getElementById("tactical-map-route").classList.remove("active");
+  document.getElementById("tactical-map-send-route").hidden=true;
+  document.getElementById("tactical-map-cancel-route").hidden=true;
+  const items=getConversationMapItems(),focusPoint=focusData?.points?.[0]||items.markers[items.markers.length-1]||null;
+  let center=focusPoint||{lat:20,lon:0},zoom=focusPoint?14:2;
+  try{
+    const saved=JSON.parse(localStorage.getItem("tmm-map-center-v1")||"null");
+    if(!focusPoint&&window.TMMMapUtils?.validPoint(saved)){center=saved;zoom=Number(saved.zoom)||11;}
+  }catch{}
+  requestAnimationFrame(()=>{
+    if(tacticalMapInstance)tacticalMapInstance.destroy();
+    tacticalMapInstance=new window.TMMTacticalMap(tacticalMapCanvas,{
+      center,zoom,
+      onMapClick:point=>{
+        if(tacticalMapRouteMode){
+          if(tacticalMapRouteDraft.length>=10){tacticalMapHint.textContent="Максимум 10 точек маршрута.";return;}
+          tacticalMapRouteDraft.push(point);refreshTacticalMapItems();
+          document.getElementById("tactical-map-send-route").hidden=tacticalMapRouteDraft.length<2;
+          tacticalMapHint.textContent="Точек маршрута: "+tacticalMapRouteDraft.length+". Добавь ещё или отправь маршрут.";
+        }else if(tacticalMapMarkerMode){
+          const label=window.prompt("Название метки (до 32 символов):","Метка");if(label===null)return;
+          sendTacticalMapMessage(window.TMMMapUtils.formatMarkerMessage(point,label));
+          tacticalMapMarkerMode=false;document.getElementById("tactical-map-marker").classList.remove("active");
+          tacticalMapHint.textContent="Метка отправлена в этот диалог.";
+        }else tacticalMapHint.textContent="Координаты: "+window.TMMMapUtils.formatPoint(point);
+      }
+    });
+    refreshTacticalMapItems();
+    tacticalMapHint.textContent="Карта загружает только видимые участки. Нажми «Моё местоположение» для перехода к себе.";
+  });
+}
+document.getElementById("chat-map-toggle")?.addEventListener("click",()=>openTacticalMap());
+document.getElementById("tactical-map-close")?.addEventListener("click",closeTacticalMap);
+document.getElementById("tactical-map-zoom-in")?.addEventListener("click",()=>tacticalMapInstance?.zoomBy(1));
+document.getElementById("tactical-map-zoom-out")?.addEventListener("click",()=>tacticalMapInstance?.zoomBy(-1));
+document.getElementById("tactical-map-center")?.addEventListener("click",async()=>{
+  tacticalMapHint.textContent="Определяем местоположение…";
+  try{
+    const point=await getDeviceLocation();tacticalMapInstance?.setView(point.lat,point.lon,15);
+    try{localStorage.setItem("tmm-map-center-v1",JSON.stringify({...point,zoom:15}));}catch{}
+    tacticalMapHint.textContent="Текущая точка показана только на этом устройстве.";
+  }catch(error){tacticalMapHint.textContent=error.message;}
+});
+document.getElementById("tactical-map-share")?.addEventListener("click",async()=>{
+  tacticalMapHint.textContent="Определяем местоположение…";
+  try{
+    const point=await getDeviceLocation();tacticalMapInstance?.setView(point.lat,point.lon,15);
+    try{localStorage.setItem("tmm-map-center-v1",JSON.stringify({...point,zoom:15}));}catch{}
+    sendTacticalMapMessage(window.TMMMapUtils.formatLocationMessage(point));
+    tacticalMapHint.textContent="Точка отправлена собеседнику.";
+  }catch(error){tacticalMapHint.textContent=error.message;}
+});
+document.getElementById("tactical-map-marker")?.addEventListener("click",()=>{
+  tacticalMapMarkerMode=!tacticalMapMarkerMode;tacticalMapRouteMode=false;tacticalMapRouteDraft=[];
+  document.getElementById("tactical-map-marker").classList.toggle("active",tacticalMapMarkerMode);
+  document.getElementById("tactical-map-route").classList.remove("active");
+  document.getElementById("tactical-map-send-route").hidden=true;document.getElementById("tactical-map-cancel-route").hidden=true;
+  refreshTacticalMapItems();tacticalMapHint.textContent=tacticalMapMarkerMode?"Нажми на карту, чтобы поставить метку.":"Режим добавления метки выключен.";
+});
+document.getElementById("tactical-map-route")?.addEventListener("click",()=>{
+  tacticalMapRouteMode=!tacticalMapRouteMode;tacticalMapMarkerMode=false;tacticalMapRouteDraft=[];
+  document.getElementById("tactical-map-route").classList.toggle("active",tacticalMapRouteMode);
+  document.getElementById("tactical-map-marker").classList.remove("active");
+  document.getElementById("tactical-map-send-route").hidden=true;document.getElementById("tactical-map-cancel-route").hidden=!tacticalMapRouteMode;
+  refreshTacticalMapItems();tacticalMapHint.textContent=tacticalMapRouteMode?"Нажимай на карту, чтобы добавить точки маршрута (от 2 до 10).":"Режим маршрута выключен.";
+});
+document.getElementById("tactical-map-send-route")?.addEventListener("click",()=>{
+  if(tacticalMapRouteDraft.length<2)return;
+  try{
+    sendTacticalMapMessage(window.TMMMapUtils.formatRouteMessage(tacticalMapRouteDraft));
+    tacticalMapRouteDraft=[];tacticalMapRouteMode=false;
+    document.getElementById("tactical-map-route").classList.remove("active");
+    document.getElementById("tactical-map-send-route").hidden=true;document.getElementById("tactical-map-cancel-route").hidden=true;
+    refreshTacticalMapItems();tacticalMapHint.textContent="Маршрут отправлен собеседнику.";
+  }catch(error){tacticalMapHint.textContent=error.message;}
+});
+document.getElementById("tactical-map-cancel-route")?.addEventListener("click",()=>{
+  tacticalMapRouteDraft=[];tacticalMapRouteMode=false;
+  document.getElementById("tactical-map-route").classList.remove("active");
+  document.getElementById("tactical-map-send-route").hidden=true;document.getElementById("tactical-map-cancel-route").hidden=true;
+  refreshTacticalMapItems();tacticalMapHint.textContent="Черновик маршрута отменён.";
+});
+window.addEventListener("tmm:screen-change",event=>{if(event.detail?.screen!=="conversation")closeTacticalMap();});
+
 
 let typingChannelReady=false,typingSendLastAt=0,typingReceiveTimer=null;
 function showPeerTyping(isTyping){
@@ -1786,6 +1922,14 @@ function addMessageToView(message, options = {}) {
         });
         existingRow.querySelector(".message-bubble")?.insertBefore(link,existingRow.querySelector(".message-meta")||null);
       }
+      const parsedMapMessage=window.TMMMapUtils?.parseMapMessage(existingRow._tmmMessage?.body);
+      if(parsedMapMessage&&!existingRow.querySelector(".message-map-card")){
+        const mapCard=document.createElement("button");mapCard.type="button";mapCard.className="message-map-card";
+        const mapTitle=document.createElement("b");mapTitle.textContent=parsedMapMessage.type==="location"?"Местоположение":parsedMapMessage.type==="route"?"Маршрут":"Метка";
+        const mapDetail=document.createElement("span");mapDetail.textContent=parsedMapMessage.points.map(point=>window.TMMMapUtils.formatPoint(point)).join(" → ");
+        mapCard.append(mapTitle,mapDetail);mapCard.addEventListener("click",()=>openTacticalMap(parsedMapMessage));
+        existingRow.querySelector(".message-bubble")?.insertBefore(mapCard,existingRow.querySelector(".message-meta")||null);
+      }
       const meta=existingRow.querySelector(".message-meta");
       if(meta)meta.textContent=timeLabel(message.created_at)+(message.edited_at?" · изменено":"")+(message.pending?" · отправляется":existingRow.classList.contains("outgoing")?" · "+receiptLabel(message.receipt):"");
     }
@@ -1847,8 +1991,14 @@ function addMessageToView(message, options = {}) {
     });
     bubble.append(fileLink);
   }
+  const mapMessage=window.TMMMapUtils?.parseMapMessage(message.body);
   const isAudioMessage=message.message_type==="file"&&message.attachment?.mime_type?.toLowerCase().startsWith("audio/");
-  if (message.body&&!isAudioMessage) {
+  if(mapMessage){
+    const mapCard=document.createElement("button");mapCard.type="button";mapCard.className="message-map-card";
+    const mapTitle=document.createElement("b");mapTitle.textContent=mapMessage.type==="location"?"Местоположение":mapMessage.type==="route"?"Маршрут":"Метка";
+    const mapDetail=document.createElement("span");mapDetail.textContent=mapMessage.points.map(point=>window.TMMMapUtils.formatPoint(point)).join(" → ");
+    mapCard.append(mapTitle,mapDetail);mapCard.addEventListener("click",()=>openTacticalMap(mapMessage));bubble.append(mapCard);
+  }else if (message.body&&!isAudioMessage) {
     const body = document.createElement("div");
     body.className = "message-body";
     body.textContent = message.body;
@@ -2499,6 +2649,7 @@ async function loadOlderMessages(){
 olderMessagesButton.addEventListener("click",loadOlderMessages);
 
 async function openConversation(conversation,peer,skipQueueRetry=false) {
+  if(!tacticalMapOverlay.hidden)closeTacticalMap();
   if(voiceConversationId&&voiceConversationId!==conversation.id)cancelVoiceDraft();
   clearMessageSelection();
   if(activeScreen!=="conversation"){
@@ -3117,6 +3268,7 @@ updateConnection();
 window.setInterval(updatePresence, 75000);
 
 async function activateAccount(slot){
+  closeTacticalMap();
   cancelVoiceDraft();
   if(slot<0||slot>=ACCOUNT_LIMIT||!accountClients[slot])return;
   if(slot===activeSlot)return;
@@ -3285,6 +3437,7 @@ function handleTmmBackNavigation(){
     closePersonProfile();
     return true;
   }
+  if(tacticalMapOverlay&&!tacticalMapOverlay.hidden){closeTacticalMap();return true;}
   if(activeScreen==="conversation"){
     if(conversationBackEntry&&window.history.state?.tmmBack){
       conversationBackEntry=false;

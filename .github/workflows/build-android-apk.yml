@@ -124,6 +124,17 @@ jobs:
           (java_dir / "TMMGalleryPlugin.java").write_text(template.replace("__PACKAGE__", package))
           if "registerPlugin(TMMGalleryPlugin.class)" not in source:
               source = source.replace("super.onCreate(savedInstanceState);", "registerPlugin(TMMGalleryPlugin.class)" + chr(10) + "        super.onCreate(savedInstanceState);", 1)
+          if "TMM-Android/0.4.0" not in source:
+              marker = "super.onCreate(savedInstanceState);"
+              ua_code = """        android.webkit.WebView tmmWebView = getBridge().getWebView();
+                  if (tmmWebView != null) {
+                      android.webkit.WebSettings tmmSettings = tmmWebView.getSettings();
+                      String tmmUserAgent = tmmSettings.getUserAgentString();
+                      if (!tmmUserAgent.contains("TMM-Android/0.4.0")) {
+                          tmmSettings.setUserAgentString(tmmUserAgent + " TMM-Android/0.4.0 (+https://github.com/probkazxc-oss/TMM)");
+                      }
+                  }"""
+              source = source.replace(marker, marker + chr(10) + ua_code, 1)
           main.write_text(source)
           manifest = Path("android/app/src/main/AndroidManifest.xml")
           xml = manifest.read_text()
@@ -133,6 +144,8 @@ jobs:
               'android.permission.READ_EXTERNAL_STORAGE',
               'android.permission.RECORD_AUDIO',
               'android.permission.MODIFY_AUDIO_SETTINGS',
+              'android.permission.ACCESS_COARSE_LOCATION',
+              'android.permission.ACCESS_FINE_LOCATION',
           ]
           for permission in permissions:
               if f'android:name="{permission}"' not in xml:

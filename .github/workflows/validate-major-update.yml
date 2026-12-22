@@ -53,6 +53,29 @@ jobs:
       - name: Prepare Android project
         run: npm run android:prepare
 
+      - name: Set TMM map tile User-Agent
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          files = list(Path("android/app/src/main/java").rglob("MainActivity.java"))
+          if len(files) != 1:
+              raise SystemExit(f"Expected one MainActivity.java, found {len(files)}")
+          p = files[0]
+          source = p.read_text()
+          if "TMM-Android/0.4.0" not in source:
+              marker = "super.onCreate(savedInstanceState);"
+              ua_code = """        android.webkit.WebView tmmWebView = getBridge().getWebView();
+                  if (tmmWebView != null) {
+                      android.webkit.WebSettings tmmSettings = tmmWebView.getSettings();
+                      String tmmUserAgent = tmmSettings.getUserAgentString();
+                      if (!tmmUserAgent.contains("TMM-Android/0.4.0")) {
+                          tmmSettings.setUserAgentString(tmmUserAgent + " TMM-Android/0.4.0 (+https://github.com/probkazxc-oss/TMM)");
+                      }
+                  }"""
+              source = source.replace(marker, marker + chr(10) + ua_code, 1)
+          p.write_text(source)
+          PY
+
       - name: Declare Android microphone permission
         run: |
           python3 - <<'PY'
@@ -62,6 +85,8 @@ jobs:
           permissions = [
               "android.permission.RECORD_AUDIO",
               "android.permission.MODIFY_AUDIO_SETTINGS",
+              "android.permission.ACCESS_COARSE_LOCATION",
+              "android.permission.ACCESS_FINE_LOCATION",
           ]
           for permission in permissions:
               if permission not in xml:
