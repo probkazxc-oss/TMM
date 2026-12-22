@@ -436,12 +436,22 @@ jobs:
           echo "Published TMM ${APP_VERSION} (versionCode ${VERSION_CODE})"
           echo "SHA-256: ${APK_SHA256}"
 
-      - name: Upload APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: TMM-release-apk
-          path: android/app/build/outputs/apk/release/app-release.apk
-          if-no-files-found: error
-          retention-days: 14
+      - name: Publish APK as a GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          APP_VERSION=$(node -p 'require("./package.json").version')
+          APK_PATH="android/app/build/outputs/apk/release/app-release.apk"
+          APK_NAME="TMM-${APP_VERSION}-Android.apk"
+          CHECKSUM_NAME="${APK_NAME}.sha256"
+          cp "$APK_PATH" "$APK_NAME"
+          sha256sum "$APK_NAME" > "$CHECKSUM_NAME"
+          TAG="tmm-${APP_VERSION}-build-${GITHUB_RUN_NUMBER}"
+          gh release create "$TAG" "$APK_NAME" "$CHECKSUM_NAME" \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "TMM ${APP_VERSION} Android APK" \
+            --notes "Подписанная Android-сборка TMM. Build: ${GITHUB_RUN_NUMBER}. SHA-256 приложен отдельным файлом." \
+            --target "$GITHUB_SHA"
 
 # Trigger build after enabling the fix branch.
