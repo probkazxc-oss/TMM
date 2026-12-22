@@ -780,7 +780,7 @@ messageInput.addEventListener("keydown",event=>{if(event.key==="Escape"&&editTar
 const selectionToolbar = document.createElement("div");
 selectionToolbar.className = "message-selection-toolbar";
 selectionToolbar.hidden = true;
-selectionToolbar.innerHTML = '<span class="selection-count">Выбрано: 0</span><button type="button" data-selection-reply>Ответить</button><button type="button" data-selection-edit>Изменить</button><button type="button" data-selection-delete>Удалить</button><button type="button" data-selection-cancel aria-label="Отменить выделение">Отмена</button>';
+selectionToolbar.innerHTML = '<span class="selection-count">Выбрано: 0</span><button type="button" data-selection-copy>Копировать</button><button type="button" data-selection-reply>Ответить</button><button type="button" data-selection-edit>Изменить</button><button type="button" data-selection-delete>Удалить</button><button type="button" data-selection-cancel aria-label="Отменить выделение">Отмена</button>';
 messageList.parentElement.insertBefore(selectionToolbar,messageList);
 function renderMessageSelection(){
   messageList.querySelectorAll(".message-row").forEach(row=>row.classList.toggle("selected",selectedMessages.has(row)));
@@ -817,6 +817,46 @@ selectionToolbar.querySelector("[data-selection-delete]").addEventListener("clic
   clearMessageSelection();
 });
 selectionToolbar.querySelector("[data-selection-cancel]").addEventListener("click",clearMessageSelection);
+async function copySelectedMessages(){
+  const rows=[...selectedMessages].filter(row=>row.isConnected);
+  const messages=rows.map(row=>row._tmmMessage).filter(Boolean);
+  const text=window.TMMMessageUtils?.formatMessagesForClipboard(messages,{
+    currentUserId:currentUser?.id,
+    currentUserName:currentProfile?.display_name||currentProfile?.username||"Вы",
+    peerName:activePeer?.display_name||activePeer?.username||"Собеседник",
+    formatTime:timeLabel
+  })||"";
+  if(!text)return false;
+  try{
+    if(navigator.clipboard?.writeText){
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  }catch(error){console.warn("TMM clipboard API unavailable:",error?.message||error);}
+  const input=document.createElement("textarea");
+  input.value=text;
+  input.setAttribute("readonly","");
+  input.style.cssText="position:fixed;left:-9999px;top:0;opacity:0";
+  document.body.append(input);
+  input.select();
+  let copied=false;
+  try{copied=document.execCommand("copy");}catch(error){console.warn("TMM clipboard fallback failed:",error?.message||error);}
+  input.remove();
+  return copied;
+}
+selectionToolbar.querySelector("[data-selection-copy]").addEventListener("click",async event=>{
+  const button=event.currentTarget;
+  button.disabled=true;
+  const copied=await copySelectedMessages();
+  button.disabled=false;
+  if(copied){
+    button.textContent="Скопировано";
+    clearMessageSelection();
+    window.setTimeout(()=>{if(button.isConnected)button.textContent="Копировать";},1200);
+  }else{
+    window.alert("Не удалось скопировать сообщения. Проверь разрешение буфера обмена Android.");
+  }
+});
 selectionToolbar.querySelector("[data-selection-edit]").addEventListener("click",()=>{
   const row=[...selectedMessages].find(item=>item.isConnected);
   if(!row?._tmmMessage)return;
