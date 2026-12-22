@@ -2790,11 +2790,14 @@ async function flushPendingMessages(){
     groups.get(key).push(item);
   });
   const remaining=[];
-  for(const batch of groups.values()){
-    if(client!==sb||currentUser?.id!==userId)return;
-    const {error}=await client.from("messages").upsert(batch,{onConflict:"sender_id,client_message_id"});
-    if(client!==sb||currentUser?.id!==userId)return;
-    if(error)remaining.push(...batch);
+  for(const group of groups.values()){
+    for(let offset=0;offset<group.length;offset+=50){
+      const batch=group.slice(offset,offset+50);
+      if(client!==sb||currentUser?.id!==userId)return;
+      const {error}=await client.from("messages").upsert(batch,{onConflict:"sender_id,client_message_id"});
+      if(client!==sb||currentUser?.id!==userId)return;
+      if(error)remaining.push(...batch);
+    }
   }
   if(client!==sb||currentUser?.id!==userId)return;
   saveQueuedMessages(remaining);
