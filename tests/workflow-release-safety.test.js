@@ -28,7 +28,7 @@ test("feature builds still verify and upload APK artifacts", () => {
     workflow.indexOf("\n      - name:", workflow.indexOf("- name: Verify APK signature") + 1)
   );
   const uploadBlock = workflow.slice(workflow.indexOf("- name: Upload APK"));
-  assert.match(verifyBlock, /apksigner verify/);
+  assert.match(verifyBlock, /\"\\$APKSIGNER\"\\s+verify/);
   assert.match(uploadBlock, /actions\/upload-artifact@v4/);
   assert.doesNotMatch(uploadBlock.split("\n").slice(0, 6).join("\n"), /\n\s+if:/);
 });
