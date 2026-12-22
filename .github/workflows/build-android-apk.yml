@@ -10,6 +10,7 @@ on:
       - "styles.css"
       - "app.js"
       - "image-optimizer.js"
+      - "message-utils.js"
       - "tests/**"
       - "manifest.webmanifest"
       - "sw.js"
@@ -60,6 +61,7 @@ jobs:
           node --check app-version.js
           node --check updater.js
           node --check image-optimizer.js
+          node --check message-utils.js
           node --check native-gallery.js
           npm test
 
