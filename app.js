@@ -2421,18 +2421,14 @@ async function runHistorySearch({append=false}={}){
       historySearchMore.hidden=true;
     }
   }finally{
-    if(historySearchIsCurrent(requestId,conversationId,userId,client)){
-      historySearchBusy=false;
-      historySearchMore.disabled=false;
-    }else if(requestId===historySearchRequestId){
-      historySearchBusy=false;
-      historySearchMore.disabled=false;
-    }
+    historySearchBusy=false;
+    historySearchMore.disabled=false;
   }
 }
 historySearchToggle?.addEventListener("click",()=>{
   const opening=historySearchPanel.hidden;
-  document.getElementById("chat-settings-panel").hidden=true;
+  const settingsPanel=document.getElementById("chat-settings-panel");
+  if(settingsPanel)settingsPanel.hidden=true;
   historySearchPanel.hidden=!opening;
   if(opening){
     historySearchInput.value="";
