@@ -946,53 +946,56 @@ async function sendForwardedMessages(destinationConversationId){
     forwardMessageStatus.textContent="Этот чат больше недоступен. Обнови список чатов.";
     return;
   }
-  const now=Date.now();
-  const payloads=sourceMessages.map((message,index)=>{
-    const author=message.sender_id===userId
-      ?(currentProfile?.display_name||currentProfile?.username||"Вы")
-      :(activePeer?.display_name||activePeer?.username||"Собеседник");
-    return {
-      client_message_id:crypto.randomUUID(),
-      conversation_id:destinationConversationId,
-      sender_id:userId,
-      body:window.TMMMessageUtils.formatForwardedText(message,author),
-      message_type:"text",
-      created_at:new Date(now+index).toISOString()
-    };
-  });
+  const authorFor=message=>message.sender_id===userId
+    ?(currentProfile?.display_name||currentProfile?.username||"Вы")
+    :(activePeer?.display_name||activePeer?.username||"Собеседник");
+  const forwardedBody=window.TMMMessageUtils.formatForwardedBatch(sourceMessages,authorFor);
+  if(!forwardedBody||forwardedBody.length>9000){
+    forwardMessageStatus.textContent="Выбранный текст слишком большой. Уменьши количество сообщений или выбери более короткие.";
+    forwardChatOptions.querySelectorAll("button").forEach(button=>button.disabled=false);
+    return;
+  }
+  const payload={
+    client_message_id:crypto.randomUUID(),
+    conversation_id:destinationConversationId,
+    sender_id:userId,
+    body:forwardedBody,
+    message_type:"text",
+    created_at:new Date().toISOString()
+  };
   forwardChatOptions.querySelectorAll("button").forEach(button=>button.disabled=true);
   forwardMessageStatus.textContent="Пересылаем сообщения…";
   if(!navigator.onLine){
     const queue=queuedMessages();
-    queue.push(...payloads);
+    queue.push(payload);
     saveQueuedMessages(queue);
     closeForwardMessageModal();
     clearMessageSelection();
-    window.alert("Сообщения добавлены в очередь и отправятся после восстановления интернета.");
+    window.alert("Пересланная подборка добавлена в очередь и отправится после восстановления интернета.");
     return;
   }
   const {data,error}=await client.from("messages")
-    .upsert(payloads,{onConflict:"sender_id,client_message_id"})
-    .select("id,client_message_id,conversation_id,sender_id,body,message_type,created_at,edited_at");
+    .upsert(payload,{onConflict:"sender_id,client_message_id"})
+    .select("id,client_message_id,conversation_id,sender_id,body,message_type,created_at,edited_at")
+    .single();
   if(client!==sb||currentUser?.id!==userId)return;
   if(error){
     const queue=queuedMessages();
-    queue.push(...payloads);
+    queue.push(payload);
     saveQueuedMessages(queue);
     closeForwardMessageModal();
     clearMessageSelection();
-    window.alert("Не удалось отправить сразу. Сообщения сохранены в очереди и будут повторены.");
+    window.alert("Не удалось отправить сразу. Подборка сохранена в очереди и будет повторена.");
     console.warn("TMM message forwarding queued after request failure:",error.message);
     return;
   }
-  const delivered=Array.isArray(data)?data:payloads;
-  await mergeAndWriteMessagesCache(destinationConversationId,delivered);
+  const delivered=data||payload;
+  await mergeAndWriteMessagesCache(destinationConversationId,[delivered]);
   if(client!==sb||currentUser?.id!==userId)return;
-  const latest=delivered.slice().sort((a,b)=>new Date(b.created_at)-new Date(a.created_at))[0];
-  if(latest)await applyChatListMessageUpdate(latest);
+  await applyChatListMessageUpdate(delivered);
   closeForwardMessageModal();
   clearMessageSelection();
-  window.alert("Переслано сообщений: "+payloads.length+".");
+  window.alert("Переслано сообщений в подборке: "+sourceMessages.length+".");
 }
 selectionToolbar.querySelector("[data-selection-forward]").addEventListener("click",()=>void openForwardMessageModal());
 document.getElementById("forward-message-close")?.addEventListener("click",closeForwardMessageModal);

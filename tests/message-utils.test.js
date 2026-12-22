@@ -80,3 +80,15 @@ test("normalizes sender labels in forwarded message headers", () => {
     "Переслано от участника\n\nТекст"
   );
 });
+
+
+test("combines a forwarded selection into one notification-safe message body", () => {
+  const body = utils.formatForwardedBatch([
+    { id: "2", message_type: "text", body: "Второе", created_at: "2026-12-22T10:02:00.000Z" },
+    { id: "1", message_type: "text", body: "Первое", created_at: "2026-12-22T10:01:00.000Z" }
+  ], () => "Иван");
+  assert.equal(
+    body,
+    "Переслано от Иван\n\nПервое\n\n──────────\n\nПереслано от Иван\n\nВторое"
+  );
+});

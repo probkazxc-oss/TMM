@@ -35,6 +35,16 @@
       .slice(0, 64) || "участника";
     return "Переслано от " + author + "\n\n" + body;
   }
+  function formatForwardedBatch(messages, getAuthorName) {
+    const parts = sortMessagesChronologically(messages)
+      .map(message => formatForwardedText(
+        message,
+        typeof getAuthorName === "function" ? getAuthorName(message) : getAuthorName
+      ))
+      .filter(Boolean);
+    return parts.join("\n\n──────────\n\n");
+  }
+
   function formatMessagesForClipboard(messages, options = {}) {
     const rows = sortMessagesChronologically(messages).filter(message => messageText(message));
 
@@ -64,6 +74,7 @@
     messageText,
     sortMessagesChronologically,
     formatForwardedText,
+    formatForwardedBatch,
     formatMessagesForClipboard
   });
 })(typeof window !== "undefined" ? window : globalThis);
