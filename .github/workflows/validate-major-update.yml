@@ -67,7 +67,7 @@ jobs:
               if permission not in xml:
                   marker = ">"
                   pos = xml.find(marker, xml.find("<manifest"))
-                  xml = xml[:pos+1] + f'\\n    <uses-permission android:name="{permission}" />' + xml[pos+1:]
+                  xml = xml[:pos+1] + chr(10) + f'    <uses-permission android:name="{permission}" />' + xml[pos+1:]
           manifest.write_text(xml)
           PY
 
