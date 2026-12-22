@@ -133,11 +133,16 @@ jobs:
               <uses-permission android:name="android.permission.RECORD_AUDIO" />
               <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
           """
-          if "android.permission.READ_MEDIA_IMAGES" not in xml:
-              xml = xml.replace("<manifest", "<manifest", 1)
-              marker = ">"
-              pos = xml.find(marker, xml.find("<manifest"))
-              xml = xml[:pos+1] + chr(10) + permissions + xml[pos+1:]
+          for permission in (
+              "android.permission.READ_MEDIA_IMAGES",
+              "android.permission.READ_MEDIA_VISUAL_USER_SELECTED",
+              "android.permission.READ_EXTERNAL_STORAGE",
+              "android.permission.RECORD_AUDIO",
+              "android.permission.MODIFY_AUDIO_SETTINGS",
+          ):
+              if f'android:name="{permission}"' not in xml:
+                  pos = xml.find(">", xml.find("<manifest"))
+                  xml = xml[:pos+1] + f'\\n    <uses-permission android:name="{permission}" />' + xml[pos+1:]
           manifest.write_text(xml)
           print(f"Installed TMMGalleryPlugin for {package}")
           PY

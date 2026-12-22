@@ -547,7 +547,7 @@ body[data-style="military"] .nav-item.selected{border-color:color-mix(in srgb,va
 body[data-style="military"] .nav-item.selected .nav-icon{color:var(--accent)}
 body[data-style="military"] .auth-tab.selected{background:color-mix(in srgb,var(--accent-strong) 28%,var(--panel));color:var(--text)}
 body[data-style="military"] .field input:focus,body[data-style="military"] .input-prefix:focus-within{border-color:var(--accent-strong);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 15%,transparent)}
-.message-image-deferred{min-height:132px;background:var(--panel-2);object-fit:contain;cursor:pointer;opacity:.72}
+.message-image-deferred{min-height:132px;background:var(--panel-2);object-fit:contain;cursor:pointer;opacity:.82;visibility:visible!important}
 
 /* Voice messages */
 .voice-record-button{width:44px;height:44px;flex:0 0 44px;border:1px solid var(--line);border-radius:13px;background:var(--panel-2);color:var(--accent);font-size:20px;cursor:pointer}

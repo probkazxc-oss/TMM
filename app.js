@@ -799,6 +799,7 @@ function resetVoiceDraft(){
   voicePreview.pause();voicePreview.removeAttribute("src");voicePreview.load();voicePreview.hidden=true;
   voiceBlob=null;voiceDuration=0;voiceConversationId=null;voiceRecorder=null;voiceChunks=[];voiceDiscardOnStop=false;
   voicePanel.hidden=true;voiceSendButton.hidden=true;voiceCancelButton.hidden=false;
+  voiceSendButton.disabled=false;voiceCancelButton.disabled=false;
   voiceRecordButton.textContent="🎙";voiceRecordButton.classList.remove("recording");
   voiceRecordButton.disabled=false;voiceRecordButton.setAttribute("aria-label","Записать голосовое сообщение");
   setVoiceComposerLocked(false);
@@ -832,7 +833,7 @@ async function startVoiceRecording(){
   voiceRecordButton.disabled=true;
   try{
     const stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}});
-    if(!currentUser||activeConversation?.id!==targetConversationId){
+    if(!currentUser||activeConversation?.id!==targetConversationId||activeScreen!=="conversation"||document.visibilityState==="hidden"){
       stream.getTracks().forEach(track=>track.stop());
       resetVoiceDraft();
       return;
@@ -860,6 +861,7 @@ async function startVoiceRecording(){
       const blob=new Blob(voiceChunks,{type:recorder.mimeType||mimeType});
       voiceRecorder=null;voiceChunks=[];
       voiceRecordButton.textContent="🎙";voiceRecordButton.classList.remove("recording");
+      voiceRecordButton.setAttribute("aria-label","Записать голосовое сообщение");
       if(voiceDiscardOnStop){resetVoiceDraft();return;}
       if(!window.TMMVoiceUtils?.isValidAudioBlob(blob)){
         voiceBlob=null;voiceStatus.textContent="Запись не прошла проверку формата или превышает 20 МБ.";
@@ -885,17 +887,21 @@ async function startVoiceRecording(){
 async function sendVoiceMessage(){
   if(!voiceBlob||!currentUser||!activeConversation||voiceConversationId!==activeConversation.id)return;
   if(!navigator.onLine){voiceStatus.textContent="Нет подключения. Запись сохранена на экране, отправка повторится вручную после восстановления сети.";return;}
-  const client=sb,userId=currentUser.id,conversationId=activeConversation.id;
+  const client=sb,userId=currentUser.id,conversationId=activeConversation.id,blob=voiceBlob;
   const clientMessageId=crypto.randomUUID();
   const path=conversationId+"/"+userId+"/"+clientMessageId+".webm";
   const durationLabel=window.TMMVoiceUtils.formatDuration(voiceDuration);
   voiceSendButton.disabled=true;voiceCancelButton.disabled=true;voiceStatus.textContent="Отправляем голосовое сообщение…";
   let uploaded=false,message=null;
   try{
-    const {error:uploadError}=await client.storage.from("chat-attachments").upload(path,voiceBlob,{contentType:"audio/webm",upsert:false});
+    const {error:uploadError}=await client.storage.from("chat-attachments").upload(path,blob,{contentType:"audio/webm",upsert:false});
     if(uploadError)throw uploadError;
     uploaded=true;
-    if(client!==sb||currentUser?.id!==userId)return;
+    if(client!==sb||currentUser?.id!==userId){
+      await client.storage.from("chat-attachments").remove([path]);
+      uploaded=false;
+      return;
+    }
     const reply=replyTarget?{reply_to_message_id:replyTarget.id,reply_to_body:replyTarget.message_type==="image"?"Фотография":(replyTarget.body||"Сообщение"),reply_to_sender_id:replyTarget.sender_id,reply_to_message_type:replyTarget.message_type}:{};
     const payload={client_message_id:clientMessageId,conversation_id:conversationId,sender_id:userId,body:"Голосовое сообщение · "+durationLabel,message_type:"file",created_at:new Date().toISOString(),...reply};
     const messageResult=await client.from("messages").insert(payload).select().single();
@@ -903,7 +909,7 @@ async function sendVoiceMessage(){
     message=messageResult.data;
     const attachmentResult=await client.from("message_attachments").insert({
       message_id:message.id,conversation_id:conversationId,uploader_id:userId,storage_path:path,
-      file_name:"voice-"+clientMessageId+".webm",mime_type:"audio/webm",byte_size:voiceBlob.size
+      file_name:"voice-"+clientMessageId+".webm",mime_type:"audio/webm",byte_size:blob.size
     }).select().single();
     if(attachmentResult.error){
       await client.from("messages").delete().eq("id",message.id).eq("sender_id",userId);
@@ -913,9 +919,11 @@ async function sendVoiceMessage(){
     }
     if(client!==sb||currentUser?.id!==userId)return;
     const complete={...message,attachment:attachmentResult.data};
-    if(activeConversation?.id===conversationId)addMessageToView(complete);
-    void mergeAndWriteMessagesCache(conversationId,[complete]);
-    await applyChatListMessageUpdate(message);
+    try{
+      if(activeConversation?.id===conversationId)addMessageToView(complete);
+      void mergeAndWriteMessagesCache(conversationId,[complete]);
+      void applyChatListMessageUpdate(message).catch(error=>console.warn("TMM voice chat preview update failed:",error?.message||error));
+    }catch(error){console.warn("TMM voice message UI update failed:",error?.message||error);}
     clearReplyTarget();
     resetVoiceDraft();
   }catch(error){
@@ -1425,10 +1433,10 @@ async function setMessageImageSource(image,message,forceLoad=false){
     if(inMemory instanceof Blob){applyBlob(inMemory);return;}
     const cached=await readTmmCache("attachments",cacheKey);
     if(cached instanceof Blob){applyBlob(cached);return;}
-    if(TMM_NETWORK?.shouldAutoLoadMedia({dataSaver:TMM_NETWORK.getDataSaver(),cached:false})===false&&!forceLoad){
+    if((TMM_NETWORK?.shouldAutoLoadMedia({dataSaver:TMM_NETWORK.getDataSaver(),cached:false})===false||!navigator.onLine)&&!forceLoad){
       image.dataset.tmmDeferred="true";
-      image.classList.add("message-image-deferred");
-      image.title="Фото не загружено для экономии трафика. Нажми, чтобы скачать.";
+      image.classList.add("message-image-deferred","is-loaded");
+      image.title=navigator.onLine?"Фото не загружено для экономии трафика. Нажми, чтобы скачать.":"Нет сети. Нажми после восстановления подключения, чтобы скачать фото.";
       image.setAttribute("aria-label","Загрузить фотографию");
       return;
     }
