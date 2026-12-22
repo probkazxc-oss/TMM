@@ -3,6 +3,7 @@ name: Validate TMM major update
 on:
   push:
     branches:
+      - feature/major-update-0.4.0
       - feature/major-update-2026-12-19
       - fix/android-back-photo-viewer-2026-12-19
       - fix/session-offline-cache-performance-2026-12-19
