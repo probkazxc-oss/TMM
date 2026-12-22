@@ -95,6 +95,8 @@ jobs:
           node --check appearance.js
           node --check network-preferences.js
           node --check voice-message-utils.js
+          node --check tactical-map-utils.js
+          node --check tactical-map.js
           node --check native-gallery.js
           npm test
 
