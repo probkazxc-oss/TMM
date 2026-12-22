@@ -534,3 +534,17 @@ body[data-theme="light"] .conversation-screen[data-chat-wallpaper="gold"]{backgr
 .chat-settings-panel{max-height:38dvh;overflow-y:auto;overscroll-behavior:contain}
 .chat-wallpaper-row{justify-content:space-between}
 .chat-wallpaper-row .setting-select{flex:0 0 132px;max-width:132px}
+
+/* TMM appearance styles: style selects a visual family; theme selects a palette within it. */
+body[data-style="military"]{--line:#354239;--text:#e6eadf;--muted:#a0aa98;--accent:#a5b88a;--accent-strong:#647d4c}
+body[data-style="military"][data-theme="field"]{color-scheme:dark;--bg:#171d16;--panel:#20291e;--panel-2:#2b3527;--line:#3b4935;--text:#e7eddf;--muted:#a7b19c;--accent:#a6bd82;--accent-strong:#647e49}
+body[data-style="military"][data-theme="night"]{color-scheme:dark;--bg:#090e0b;--panel:#111a13;--panel-2:#18241a;--line:#293b2b;--text:#d9f0d7;--muted:#8da891;--accent:#76d477;--accent-strong:#317b43}
+body[data-style="military"][data-theme="desert"]{color-scheme:dark;--bg:#211d16;--panel:#2c261c;--panel-2:#393022;--line:#514431;--text:#f0e5cf;--muted:#bcae91;--accent:#d4ad70;--accent-strong:#9a713d}
+body[data-style="military"] .topbar{background:color-mix(in srgb,var(--bg) 94%,transparent)}
+body[data-style="military"] .bottom-nav{background:color-mix(in srgb,var(--panel) 96%,transparent)}
+body[data-style="military"] .brand-mark,body[data-style="military"] .auth-logo{background:linear-gradient(145deg,var(--accent),var(--accent-strong));color:#10150e}
+body[data-style="military"] .nav-item.selected{border-color:color-mix(in srgb,var(--accent) 58%,transparent);background:color-mix(in srgb,var(--accent) 12%,transparent);color:var(--text)}
+body[data-style="military"] .nav-item.selected .nav-icon{color:var(--accent)}
+body[data-style="military"] .auth-tab.selected{background:color-mix(in srgb,var(--accent-strong) 28%,var(--panel));color:var(--text)}
+body[data-style="military"] .field input:focus,body[data-style="military"] .input-prefix:focus-within{border-color:var(--accent-strong);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 15%,transparent)}
+.message-image-deferred{min-height:132px;background:var(--panel-2);object-fit:contain;cursor:pointer;opacity:.72}
