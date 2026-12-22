@@ -942,7 +942,7 @@ const tacticalMapOverlay=document.getElementById("tactical-map-overlay");
 const tacticalMapCanvas=document.getElementById("tactical-map-canvas");
 const tacticalMapStatus=document.getElementById("tactical-map-status");
 const tacticalMapHint=document.getElementById("tactical-map-hint");
-let tacticalMapInstance=null,tacticalMapMarkerMode=false,tacticalMapRouteMode=false,tacticalMapRouteDraft=[];
+let tacticalMapInstance=null,tacticalMapMarkerMode=false,tacticalMapRouteMode=false,tacticalMapRouteDraft=[],tacticalMapOwnLocation=null;
 function getConversationMapItems(){
   const markers=[],routes=[];
   for(const row of messageList.querySelectorAll(".message-row")){
@@ -956,16 +956,18 @@ function getConversationMapItems(){
 }
 function refreshTacticalMapItems(){
   if(!tacticalMapInstance)return;
-  const items=getConversationMapItems(),routes=[...items.routes];
+  const items=getConversationMapItems(),routes=[...items.routes],markers=[...items.markers];
+  if(tacticalMapOwnLocation)markers.push({...tacticalMapOwnLocation,label:"Вы · здесь",kind:"location"});
+  if(tacticalMapRouteDraft.length===1)markers.push({...tacticalMapRouteDraft[0],label:"Точка маршрута",kind:"marker"});
   if(tacticalMapRouteDraft.length>1)routes.push({points:tacticalMapRouteDraft,draft:true});
-  tacticalMapInstance.setMarkers(items.markers);tacticalMapInstance.setRoutes(routes);
+  tacticalMapInstance.setMarkers(markers);tacticalMapInstance.setRoutes(routes);
   tacticalMapStatus.textContent="Метки: "+items.markers.length+" · маршруты: "+items.routes.length;
 }
 function sendTacticalMapMessage(text){
-  if(!activeConversation||!currentUser)return;
-  if(messageInput.disabled){window.alert("Сначала заверши запись голосового сообщения.");return;}
-  if(messageInput.value.trim()){window.alert("Сначала отправь или скопируй текущий черновик сообщения.");return;}
-  clearReplyTarget();messageInput.value=text;messageForm.requestSubmit();window.setTimeout(refreshTacticalMapItems,900);
+  if(!activeConversation||!currentUser)return false;
+  if(messageInput.disabled){window.alert("Сначала заверши запись голосового сообщения.");return false;}
+  if(messageInput.value.trim()){window.alert("Сначала отправь или скопируй текущий черновик сообщения.");return false;}
+  clearReplyTarget();messageInput.value=text;messageForm.requestSubmit();window.setTimeout(refreshTacticalMapItems,900);return true;
 }
 function getDeviceLocation(){
   return new Promise((resolve,reject)=>{
@@ -979,7 +981,7 @@ function getDeviceLocation(){
 }
 function closeTacticalMap(){
   if(tacticalMapInstance){tacticalMapInstance.destroy();tacticalMapInstance=null;}
-  tacticalMapOverlay.hidden=true;tacticalMapMarkerMode=false;tacticalMapRouteMode=false;tacticalMapRouteDraft=[];
+  tacticalMapOverlay.hidden=true;tacticalMapMarkerMode=false;tacticalMapRouteMode=false;tacticalMapRouteDraft=[];tacticalMapOwnLocation=null;
   document.getElementById("tactical-map-marker").classList.remove("active");
   document.getElementById("tactical-map-route").classList.remove("active");
   document.getElementById("tactical-map-send-route").hidden=true;
@@ -988,7 +990,7 @@ function closeTacticalMap(){
 function openTacticalMap(focusData=null){
   if(!activeConversation||!currentUser)return;
   if(voiceRecorder?.state==="recording")stopVoiceRecording();
-  tacticalMapOverlay.hidden=false;tacticalMapMarkerMode=false;tacticalMapRouteMode=false;tacticalMapRouteDraft=[];
+  tacticalMapOverlay.hidden=false;tacticalMapMarkerMode=false;tacticalMapRouteMode=false;tacticalMapRouteDraft=[];tacticalMapOwnLocation=null;
   document.getElementById("tactical-map-marker").classList.remove("active");
   document.getElementById("tactical-map-route").classList.remove("active");
   document.getElementById("tactical-map-send-route").hidden=true;
@@ -1011,14 +1013,14 @@ function openTacticalMap(focusData=null){
           tacticalMapHint.textContent="Точек маршрута: "+tacticalMapRouteDraft.length+". Добавь ещё или отправь маршрут.";
         }else if(tacticalMapMarkerMode){
           const label=window.prompt("Название метки (до 32 символов):","Метка");if(label===null)return;
-          sendTacticalMapMessage(window.TMMMapUtils.formatMarkerMessage(point,label));
+          if(!sendTacticalMapMessage(window.TMMMapUtils.formatMarkerMessage(point,label)))return;
           tacticalMapMarkerMode=false;document.getElementById("tactical-map-marker").classList.remove("active");
           tacticalMapHint.textContent="Метка отправлена в этот диалог.";
         }else tacticalMapHint.textContent="Координаты: "+window.TMMMapUtils.formatPoint(point);
       }
     });
     refreshTacticalMapItems();
-    tacticalMapHint.textContent="Карта загружает только видимые участки. Нажми «Моё местоположение» для перехода к себе.";
+    tacticalMapHint.textContent="Карта загружает только видимые участки и требует интернет. Нажми «Моё местоположение» для перехода к себе.";
   });
 }
 document.getElementById("chat-map-toggle")?.addEventListener("click",()=>openTacticalMap());
@@ -1028,7 +1030,7 @@ document.getElementById("tactical-map-zoom-out")?.addEventListener("click",()=>t
 document.getElementById("tactical-map-center")?.addEventListener("click",async()=>{
   tacticalMapHint.textContent="Определяем местоположение…";
   try{
-    const point=await getDeviceLocation();tacticalMapInstance?.setView(point.lat,point.lon,15);
+    const point=await getDeviceLocation();tacticalMapOwnLocation=point;tacticalMapInstance?.setView(point.lat,point.lon,15);refreshTacticalMapItems();
     try{localStorage.setItem("tmm-map-center-v1",JSON.stringify({...point,zoom:15}));}catch{}
     tacticalMapHint.textContent="Текущая точка показана только на этом устройстве.";
   }catch(error){tacticalMapHint.textContent=error.message;}
@@ -1036,10 +1038,9 @@ document.getElementById("tactical-map-center")?.addEventListener("click",async()
 document.getElementById("tactical-map-share")?.addEventListener("click",async()=>{
   tacticalMapHint.textContent="Определяем местоположение…";
   try{
-    const point=await getDeviceLocation();tacticalMapInstance?.setView(point.lat,point.lon,15);
+    const point=await getDeviceLocation();tacticalMapOwnLocation=point;tacticalMapInstance?.setView(point.lat,point.lon,15);refreshTacticalMapItems();
     try{localStorage.setItem("tmm-map-center-v1",JSON.stringify({...point,zoom:15}));}catch{}
-    sendTacticalMapMessage(window.TMMMapUtils.formatLocationMessage(point));
-    tacticalMapHint.textContent="Точка отправлена собеседнику.";
+    tacticalMapHint.textContent=sendTacticalMapMessage(window.TMMMapUtils.formatLocationMessage(point))?"Точка отправлена собеседнику.":"Не удалось отправить точку.";
   }catch(error){tacticalMapHint.textContent=error.message;}
 });
 document.getElementById("tactical-map-marker")?.addEventListener("click",()=>{
@@ -1059,7 +1060,7 @@ document.getElementById("tactical-map-route")?.addEventListener("click",()=>{
 document.getElementById("tactical-map-send-route")?.addEventListener("click",()=>{
   if(tacticalMapRouteDraft.length<2)return;
   try{
-    sendTacticalMapMessage(window.TMMMapUtils.formatRouteMessage(tacticalMapRouteDraft));
+    if(!sendTacticalMapMessage(window.TMMMapUtils.formatRouteMessage(tacticalMapRouteDraft)))return;
     tacticalMapRouteDraft=[];tacticalMapRouteMode=false;
     document.getElementById("tactical-map-route").classList.remove("active");
     document.getElementById("tactical-map-send-route").hidden=true;document.getElementById("tactical-map-cancel-route").hidden=true;

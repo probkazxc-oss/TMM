@@ -8,7 +8,7 @@
       if(!this.context)throw new Error("Canvas 2D недоступен.");
       this.tileUrl=options.tileUrl||DEFAULT_TILE_URL;
       this.onMapClick=typeof options.onMapClick==="function"?options.onMapClick:()=>{};
-      this.center={lat:Number(options.center?.lat)||20,lon:Number(options.center?.lon)||0};
+      this.center={lat:Number.isFinite(Number(options.center?.lat))?Number(options.center.lat):20,lon:Number.isFinite(Number(options.center?.lon))?Number(options.center.lon):0};
       this.zoom=Math.max(2,Math.min(18,Math.round(Number(options.zoom)||2)));
       this.markers=[];this.routes=[];this.tiles=new Map();this.destroyed=false;this.drag=null;
       this.width=0;this.height=0;this.dpr=1;
