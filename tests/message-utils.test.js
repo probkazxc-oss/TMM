@@ -50,3 +50,33 @@ test("returns an empty string when selection has no copyable content", () => {
   assert.equal(utils.formatMessagesForClipboard([]), "");
   assert.equal(utils.formatMessagesForClipboard([{ message_type: "unknown" }]), "");
 });
+
+
+test("sorts selected messages chronologically with stable id fallback", () => {
+  const rows = utils.sortMessagesChronologically([
+    { id: "b", created_at: "2026-12-22T10:02:00.000Z" },
+    { id: "a", created_at: "2026-12-22T10:01:00.000Z" },
+    { id: "c", created_at: "2026-12-22T10:02:00.000Z" }
+  ]);
+  assert.deepEqual(rows.map(row => row.id), ["a", "b", "c"]);
+});
+
+test("formats only text messages for forwarding and keeps line breaks", () => {
+  assert.equal(
+    utils.formatForwardedText({ message_type: "text", body: "  Первая строка\\nВторая строка  " }, "Иван"),
+    "Переслано от Иван\\n\\nПервая строка\\nВторая строка"
+  );
+  assert.equal(utils.formatForwardedText({ message_type: "image", body: "" }, "Иван"), "");
+  assert.equal(utils.formatForwardedText({ message_type: "text", body: "   " }, "Иван"), "");
+});
+
+test("normalizes sender labels in forwarded message headers", () => {
+  assert.equal(
+    utils.formatForwardedText({ message_type: "text", body: "Текст" }, "  Иван\\nПетров  "),
+    "Переслано от Иван Петров\\n\\nТекст"
+  );
+  assert.equal(
+    utils.formatForwardedText({ message_type: "text", body: "Текст" }, ""),
+    "Переслано от участника\\n\\nТекст"
+  );
+});

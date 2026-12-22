@@ -15,14 +15,29 @@
     return "";
   }
 
-  function formatMessagesForClipboard(messages, options = {}) {
-    const rows = (Array.isArray(messages) ? messages : [])
-      .filter(message => message && messageText(message))
+  function sortMessagesChronologically(messages) {
+    return (Array.isArray(messages) ? messages : [])
+      .filter(Boolean)
       .slice()
       .sort((a, b) => {
         const time = new Date(a.created_at || 0).getTime() - new Date(b.created_at || 0).getTime();
         return time || String(a.id || a.client_message_id || "").localeCompare(String(b.id || b.client_message_id || ""));
       });
+  }
+
+  function formatForwardedText(message, authorName) {
+    if (message?.message_type !== "text" || typeof message.body !== "string") return "";
+    const body = message.body.trim();
+    if (!body) return "";
+    const author = String(authorName || "участника")
+      .replace(/[\\s\\u0000-\\u001f]+/g, " ")
+      .trim()
+      .slice(0, 64) || "участника";
+    return "Переслано от " + author + "\\n\\n" + body;
+  }
+
+  function formatMessagesForClipboard(messages, options = {}) {
+    const rows = sortMessagesChronologically(messages).filter(message => messageText(message));
 
     if (!rows.length) return "";
     if (rows.length === 1) return messageText(rows[0]);
@@ -48,6 +63,8 @@
   root.TMMMessageUtils = Object.freeze({
     escapeLikeTerm,
     messageText,
+    sortMessagesChronologically,
+    formatForwardedText,
     formatMessagesForClipboard
   });
 })(typeof window !== "undefined" ? window : globalThis);
