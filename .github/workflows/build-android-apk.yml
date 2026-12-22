@@ -92,6 +92,9 @@ jobs:
           node --check image-optimizer.js
           node --check message-utils.js
           node --check chat-preferences.js
+          node --check appearance.js
+          node --check network-preferences.js
+          node --check voice-message-utils.js
           node --check native-gallery.js
           npm test
 
@@ -127,6 +130,8 @@ jobs:
           permissions = """    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
               <uses-permission android:name="android.permission.READ_MEDIA_VISUAL_USER_SELECTED" />
               <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
+              <uses-permission android:name="android.permission.RECORD_AUDIO" />
+              <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
           """
           if "android.permission.READ_MEDIA_IMAGES" not in xml:
               xml = xml.replace("<manifest", "<manifest", 1)

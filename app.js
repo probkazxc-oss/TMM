@@ -778,6 +778,159 @@ olderMessagesButton.type="button";olderMessagesButton.className="load-older-mess
 messageList.parentElement.insertBefore(olderMessagesButton,messageList);
 const messageForm = document.getElementById("message-form");
 const messageInput = document.getElementById("message-input");
+const voiceRecordButton=document.getElementById("voice-record-button");
+const voicePanel=document.getElementById("voice-message-panel");
+const voiceStatus=document.getElementById("voice-message-status");
+const voicePreview=document.getElementById("voice-message-preview");
+const voiceCancelButton=document.getElementById("voice-message-cancel");
+const voiceSendButton=document.getElementById("voice-message-send");
+let voiceRecorder=null,voiceStream=null,voiceChunks=[],voiceStartedAt=0,voiceTimer=null;
+let voiceBlob=null,voiceObjectUrl=null,voiceDuration=0,voiceConversationId=null,voiceDiscardOnStop=false;
+function setVoiceComposerLocked(locked){
+  messageInput.disabled=locked;
+  document.getElementById("attach-photo").disabled=locked;
+  document.getElementById("send-message").disabled=locked;
+  voiceRecordButton.disabled=locked&&voiceRecorder?.state!=="recording";
+}
+function resetVoiceDraft(){
+  if(voiceTimer){clearInterval(voiceTimer);voiceTimer=null;}
+  if(voiceStream){voiceStream.getTracks().forEach(track=>{try{track.stop();}catch{}});voiceStream=null;}
+  if(voiceObjectUrl){URL.revokeObjectURL(voiceObjectUrl);voiceObjectUrl=null;}
+  voicePreview.pause();voicePreview.removeAttribute("src");voicePreview.load();voicePreview.hidden=true;
+  voiceBlob=null;voiceDuration=0;voiceConversationId=null;voiceRecorder=null;voiceChunks=[];voiceDiscardOnStop=false;
+  voicePanel.hidden=true;voiceSendButton.hidden=true;voiceCancelButton.hidden=false;
+  voiceRecordButton.textContent="🎙";voiceRecordButton.classList.remove("recording");
+  voiceRecordButton.disabled=false;voiceRecordButton.setAttribute("aria-label","Записать голосовое сообщение");
+  setVoiceComposerLocked(false);
+}
+function cancelVoiceDraft(){
+  if(voiceRecorder?.state==="recording"){
+    voiceDiscardOnStop=true;
+    try{voiceRecorder.stop();}catch{}
+    return;
+  }
+  resetVoiceDraft();
+}
+function stopVoiceRecording(){
+  if(voiceRecorder?.state==="recording"){
+    try{voiceRecorder.stop();}catch(error){console.warn("TMM voice recorder stop failed:",error?.message||error);}
+  }
+}
+function updateVoiceRecordingTimer(){
+  const elapsed=Math.max(0,Math.floor((Date.now()-voiceStartedAt)/1000));
+  voiceStatus.textContent="Идёт запись · "+(window.TMMVoiceUtils?.formatDuration(elapsed)||elapsed+" сек.");
+  if(elapsed>= (window.TMMVoiceUtils?.MAX_DURATION_SECONDS||300))stopVoiceRecording();
+}
+async function startVoiceRecording(){
+  if(voiceRecorder||voiceBlob||!activeConversation||!currentUser)return;
+  if(!window.MediaRecorder||!navigator.mediaDevices?.getUserMedia){
+    window.alert("Запись голоса недоступна в этой версии Android WebView.");
+    return;
+  }
+  const targetConversationId=activeConversation.id;
+  voicePanel.hidden=false;voiceStatus.textContent="Запрашиваем доступ к микрофону…";
+  voiceRecordButton.disabled=true;
+  try{
+    const stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}});
+    if(!currentUser||activeConversation?.id!==targetConversationId){
+      stream.getTracks().forEach(track=>track.stop());
+      resetVoiceDraft();
+      return;
+    }
+    const preferred=window.TMMVoiceUtils?.selectRecorderMimeType(type=>MediaRecorder.isTypeSupported?.(type))||"";
+    const recorder=new MediaRecorder(stream,preferred?{mimeType:preferred,audioBitsPerSecond:24000}:{audioBitsPerSecond:24000});
+    const mimeType=window.TMMVoiceUtils?.normalizeAudioMimeType(recorder.mimeType||preferred);
+    if(!mimeType){
+      stream.getTracks().forEach(track=>track.stop());
+      throw new Error("Android не поддерживает подходящий формат голосовой записи.");
+    }
+    voiceRecorder=recorder;voiceStream=stream;voiceChunks=[];voiceStartedAt=Date.now();
+    voiceConversationId=targetConversationId;voiceDiscardOnStop=false;
+    recorder.addEventListener("dataavailable",event=>{if(event.data?.size)voiceChunks.push(event.data);});
+    recorder.addEventListener("error",event=>{
+      voiceDiscardOnStop=true;
+      voiceStatus.textContent="Ошибка записи. Попробуй ещё раз.";
+      console.warn("TMM voice recorder error:",event.error?.message||"unknown");
+      stopVoiceRecording();
+    });
+    recorder.addEventListener("stop",()=>{
+      if(voiceTimer){clearInterval(voiceTimer);voiceTimer=null;}
+      if(voiceStream){voiceStream.getTracks().forEach(track=>{try{track.stop();}catch{}});voiceStream=null;}
+      const duration=Math.max(1,Math.round((Date.now()-voiceStartedAt)/1000));
+      const blob=new Blob(voiceChunks,{type:recorder.mimeType||mimeType});
+      voiceRecorder=null;voiceChunks=[];
+      voiceRecordButton.textContent="🎙";voiceRecordButton.classList.remove("recording");
+      if(voiceDiscardOnStop){resetVoiceDraft();return;}
+      if(!window.TMMVoiceUtils?.isValidAudioBlob(blob)){
+        voiceBlob=null;voiceStatus.textContent="Запись не прошла проверку формата или превышает 20 МБ.";
+        voiceSendButton.hidden=true;voiceCancelButton.hidden=false;voiceRecordButton.disabled=false;
+        return;
+      }
+      voiceBlob=blob;voiceDuration=duration;
+      voiceObjectUrl=URL.createObjectURL(blob);voicePreview.src=voiceObjectUrl;voicePreview.hidden=false;
+      voiceStatus.textContent="Голосовое сообщение · "+window.TMMVoiceUtils.formatDuration(duration)+" · "+formatBytes(blob.size);
+      voiceSendButton.hidden=false;voiceCancelButton.hidden=false;voiceRecordButton.disabled=true;
+      setVoiceComposerLocked(true);
+    });
+    recorder.start(250);
+    voiceRecordButton.disabled=false;voiceRecordButton.textContent="■";voiceRecordButton.classList.add("recording");
+    voiceRecordButton.setAttribute("aria-label","Остановить запись");
+    setVoiceComposerLocked(true);voiceRecordButton.disabled=false;
+    updateVoiceRecordingTimer();voiceTimer=window.setInterval(updateVoiceRecordingTimer,250);
+  }catch(error){
+    resetVoiceDraft();
+    window.alert(error?.message||"Не удалось начать запись голосового сообщения. Проверь разрешение на микрофон.");
+  }
+}
+async function sendVoiceMessage(){
+  if(!voiceBlob||!currentUser||!activeConversation||voiceConversationId!==activeConversation.id)return;
+  if(!navigator.onLine){voiceStatus.textContent="Нет подключения. Запись сохранена на экране, отправка повторится вручную после восстановления сети.";return;}
+  const client=sb,userId=currentUser.id,conversationId=activeConversation.id;
+  const clientMessageId=crypto.randomUUID();
+  const path=conversationId+"/"+userId+"/"+clientMessageId+".webm";
+  const durationLabel=window.TMMVoiceUtils.formatDuration(voiceDuration);
+  voiceSendButton.disabled=true;voiceCancelButton.disabled=true;voiceStatus.textContent="Отправляем голосовое сообщение…";
+  let uploaded=false,message=null;
+  try{
+    const {error:uploadError}=await client.storage.from("chat-attachments").upload(path,voiceBlob,{contentType:"audio/webm",upsert:false});
+    if(uploadError)throw uploadError;
+    uploaded=true;
+    if(client!==sb||currentUser?.id!==userId)return;
+    const reply=replyTarget?{reply_to_message_id:replyTarget.id,reply_to_body:replyTarget.message_type==="image"?"Фотография":(replyTarget.body||"Сообщение"),reply_to_sender_id:replyTarget.sender_id,reply_to_message_type:replyTarget.message_type}:{};
+    const payload={client_message_id:clientMessageId,conversation_id:conversationId,sender_id:userId,body:"Голосовое сообщение · "+durationLabel,message_type:"file",created_at:new Date().toISOString(),...reply};
+    const messageResult=await client.from("messages").insert(payload).select().single();
+    if(messageResult.error)throw messageResult.error;
+    message=messageResult.data;
+    const attachmentResult=await client.from("message_attachments").insert({
+      message_id:message.id,conversation_id:conversationId,uploader_id:userId,storage_path:path,
+      file_name:"voice-"+clientMessageId+".webm",mime_type:"audio/webm",byte_size:voiceBlob.size
+    }).select().single();
+    if(attachmentResult.error){
+      await client.from("messages").delete().eq("id",message.id).eq("sender_id",userId);
+      await client.storage.from("chat-attachments").remove([path]);
+      uploaded=false;
+      throw attachmentResult.error;
+    }
+    if(client!==sb||currentUser?.id!==userId)return;
+    const complete={...message,attachment:attachmentResult.data};
+    if(activeConversation?.id===conversationId)addMessageToView(complete);
+    void mergeAndWriteMessagesCache(conversationId,[complete]);
+    await applyChatListMessageUpdate(message);
+    clearReplyTarget();
+    resetVoiceDraft();
+  }catch(error){
+    if(uploaded&&!message)await client.storage.from("chat-attachments").remove([path]);
+    console.warn("TMM voice message send failed:",error?.message||error);
+    voiceStatus.textContent="Не удалось отправить. Запись сохранена, нажми «Отправить голосовое» ещё раз.";
+    voiceSendButton.disabled=false;voiceCancelButton.disabled=false;
+  }
+}
+voiceRecordButton?.addEventListener("click",()=>{if(voiceRecorder?.state==="recording")stopVoiceRecording();else void startVoiceRecording();});
+voiceCancelButton?.addEventListener("click",cancelVoiceDraft);
+voiceSendButton?.addEventListener("click",()=>void sendVoiceMessage());
+window.addEventListener("tmm:screen-change",event=>{if(event.detail?.screen!=="conversation"&&voiceRecorder?.state==="recording")stopVoiceRecording();});
+window.addEventListener("online",()=>{if(voiceBlob)voiceStatus.textContent="Связь восстановлена. Голосовое можно отправить.";});
+
 let typingChannelReady=false,typingSendLastAt=0,typingReceiveTimer=null;
 function showPeerTyping(isTyping){
   const status=document.getElementById("conversation-status");
@@ -1308,6 +1461,37 @@ async function setMessageImageSource(image,message,forceLoad=false){
   }
 }
 
+const audioSignedUrlCache=new Map();
+function renderAudioAttachment(bubble,message){
+  if(!bubble||!message?.attachment?.storage_path)return;
+  const button=document.createElement("button");
+  button.type="button";button.className="message-audio-load";
+  const duration=(String(message.body||"").match(/(\d+:\d{2})$/)||[])[1];
+  button.textContent="▶ Голосовое сообщение"+(duration?" · "+duration:"");
+  button.addEventListener("click",async()=>{
+    if(!navigator.onLine){window.alert("Для загрузки голосового сообщения нужно подключение к интернету.");return;}
+    const client=sb,userId=currentUser?.id;
+    const key=userId+":"+message.id;
+    button.disabled=true;
+    try{
+      let cached=audioSignedUrlCache.get(key);
+      if(!cached||cached.expiresAt<Date.now()+60000){
+        const {data,error}=await client.storage.from("chat-attachments").createSignedUrl(message.attachment.storage_path,3600);
+        if(error||!data?.signedUrl)throw error||new Error("Не удалось получить ссылку на голосовое сообщение.");
+        cached={url:data.signedUrl,expiresAt:Date.now()+3500000};audioSignedUrlCache.set(key,cached);
+      }
+      if(client!==sb||currentUser?.id!==userId)return;
+      const player=document.createElement("audio");
+      player.className="message-audio-player";player.controls=true;player.preload="none";player.src=cached.url;
+      button.replaceWith(player);
+      player.play().catch(()=>{});
+    }catch(error){
+      button.disabled=false;
+      window.alert(error?.message||"Не удалось загрузить голосовое сообщение.");
+    }
+  });
+  bubble.append(button);
+}
 function receiptLabel(receipt) {
   if (!receipt) return "✓";
   if (receipt.read_at) return "✓✓ Прочитано";
@@ -1584,7 +1768,8 @@ function addMessageToView(message, options = {}) {
         }
         setMessageImageSource(image,existingRow._tmmMessage);
       }
-      if(message.message_type==="file"&&message.attachment?.storage_path&&!existingRow.querySelector(".message-file-link")){
+      if(message.message_type==="file"&&message.attachment?.mime_type?.toLowerCase().startsWith("audio/")&&!existingRow.querySelector(".message-audio-load,.message-audio-player"))renderAudioAttachment(existingRow.querySelector(".message-bubble"),existingRow._tmmMessage);
+      if(message.message_type==="file"&&message.attachment?.storage_path&&!message.attachment?.mime_type?.toLowerCase().startsWith("audio/")&&!existingRow.querySelector(".message-file-link")){
         const link=document.createElement("button");link.type="button";link.className="message-file-link";
         link.textContent="▤  "+(message.attachment.file_name||"Скачать файл")+" · "+formatBytes(Number(message.attachment.byte_size)||0);
         link.addEventListener("click",async()=>{
@@ -1636,7 +1821,10 @@ function addMessageToView(message, options = {}) {
     bubble.append(image);
     setMessageImageSource(image,message);
   }
-  if(message.message_type==="file"&&message.attachment?.storage_path){
+  if(message.message_type==="file"&&message.attachment?.mime_type?.toLowerCase().startsWith("audio/")){
+    renderAudioAttachment(bubble,message);
+  }
+  if(message.message_type==="file"&&message.attachment?.storage_path&&!message.attachment?.mime_type?.toLowerCase().startsWith("audio/")){
     const fileLink=document.createElement("button");
     fileLink.type="button";fileLink.className="message-file-link";
     fileLink.textContent="▤  "+(message.attachment.file_name||"Скачать файл")+" · "+formatBytes(Number(message.attachment.byte_size)||0);
@@ -1651,7 +1839,8 @@ function addMessageToView(message, options = {}) {
     });
     bubble.append(fileLink);
   }
-  if (message.body) {
+  const isAudioMessage=message.message_type==="file"&&message.attachment?.mime_type?.toLowerCase().startsWith("audio/");
+  if (message.body&&!isAudioMessage) {
     const body = document.createElement("div");
     body.className = "message-body";
     body.textContent = message.body;
@@ -2273,7 +2462,7 @@ async function loadOlderMessages(){
       olderMessagesButton.hidden=true;
       return;
     }
-    const ids=batch.filter(m=>m.message_type==="image").map(m=>m.id);
+    const ids=batch.filter(m=>m.message_type==="image"||m.message_type==="file").map(m=>m.id);
     const ownIds=batch.filter(m=>m.sender_id===userId).map(m=>m.id);
     const [attachments,receipts]=await Promise.all([
       ids.length?client.from("message_attachments").select("message_id,storage_path,file_name,mime_type,byte_size").in("message_id",ids):Promise.resolve({data:[]}),
@@ -2302,6 +2491,7 @@ async function loadOlderMessages(){
 olderMessagesButton.addEventListener("click",loadOlderMessages);
 
 async function openConversation(conversation,peer,skipQueueRetry=false) {
+  if(voiceConversationId&&voiceConversationId!==conversation.id)cancelVoiceDraft();
   clearMessageSelection();
   if(activeScreen!=="conversation"){
     pushBackEntry();
@@ -2373,7 +2563,7 @@ async function openConversation(conversation,peer,skipQueueRetry=false) {
   hasMoreMessages=(data||[]).length===50;
   olderMessagesButton.hidden=!hasMoreMessages;
   const cachedMessageMap=new Map((cachedMessages||[]).filter(item=>item.id).map(item=>[item.id,item]));
-  const missingAttachmentIds=messages.filter(message=>message.message_type==="image"&&!cachedMessageMap.get(message.id)?.attachment?.storage_path).map(message=>message.id);
+  const missingAttachmentIds=messages.filter(message=>(message.message_type==="image"||message.message_type==="file")&&!cachedMessageMap.get(message.id)?.attachment?.storage_path).map(message=>message.id);
   const ownIds=messages.filter(m=>m.sender_id===userId).map(m=>m.id);
   const [attachmentsResult,receiptsResult]=await Promise.all([
     missingAttachmentIds.length?client.from("message_attachments").select("message_id,storage_path,file_name,mime_type,byte_size").in("message_id",missingAttachmentIds):Promise.resolve({data:[]}),
@@ -2896,10 +3086,10 @@ function updateConnection() {
 window.addEventListener("online", updateConnection);
 window.addEventListener("offline", updateConnection);
 document.addEventListener("visibilitychange",()=>{
-  if(document.visibilityState==="hidden"){presencePaused=true;releasePresence();}
+  if(document.visibilityState==="hidden"){stopVoiceRecording();presencePaused=true;releasePresence();}
   else{presencePaused=false;refreshAppDataAfterResume();}
 });
-window.addEventListener("pagehide",()=>{presencePaused=true;releasePresence();});
+window.addEventListener("pagehide",()=>{stopVoiceRecording();presencePaused=true;releasePresence();});
 window.addEventListener("offline",()=>{presencePaused=true;releasePresence();});
 window.addEventListener("online",()=>{presencePaused=false;updatePresence();});
 window.addEventListener("pageshow",()=>{if(document.visibilityState==="visible"){presencePaused=false;refreshAppDataAfterResume();}});
@@ -2919,6 +3109,7 @@ updateConnection();
 window.setInterval(updatePresence, 75000);
 
 async function activateAccount(slot){
+  cancelVoiceDraft();
   if(slot<0||slot>=ACCOUNT_LIMIT||!accountClients[slot])return;
   if(slot===activeSlot)return;
   presencePaused=true;

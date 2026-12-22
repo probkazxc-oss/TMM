@@ -6,6 +6,7 @@ const files = [
   "styles.css",
   "appearance.js",
   "network-preferences.js",
+  "voice-message-utils.js",
   "image-optimizer.js",
   "message-utils.js",
   "chat-preferences.js",
