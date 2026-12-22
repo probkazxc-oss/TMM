@@ -42,7 +42,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@v4
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
@@ -392,44 +392,62 @@ jobs:
       - name: Publish APK into repository downloads folder
         env:
           GH_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
         run: |
-          set -euo pipefail
-          APP_VERSION=$(node -p 'require("./package.json").version')
-          APK_PATH="android/app/build/outputs/apk/release/app-release.apk"
-          APK_NAME="TMM-${APP_VERSION}-build-${GITHUB_RUN_NUMBER}.apk"
-          python3 - "$APK_PATH" "$APK_NAME" "$GITHUB_REPOSITORY" "$GITHUB_REF_NAME" "$GITHUB_RUN_NUMBER" <<'PY'
-          import base64
-          import hashlib
-          import json
-          import os
-          import subprocess
-          import sys
-          from pathlib import Path
+          python3 - <<'PY'
+          import base64, hashlib, json, os, pathlib, urllib.error, urllib.request
 
-          apk_path, apk_name, repository, branch, run_number = sys.argv[1:]
-          apk = Path(apk_path).read_bytes()
+          repo = os.environ["GITHUB_REPOSITORY"]
+          token = os.environ["GH_TOKEN"]
+          branch = os.environ["GITHUB_REF_NAME"]
+          app_version = os.popen('node -p \'require("./package.json").version\'').read().strip()
+          run_number = os.environ["GITHUB_RUN_NUMBER"]
+          apk_name = f"TMM-{app_version}-build-{run_number}.apk"
+          apk = pathlib.Path("android/app/build/outputs/apk/release/app-release.apk").read_bytes()
           if not apk or len(apk) > 100 * 1024 * 1024:
               raise SystemExit(f"APK size is invalid for GitHub Contents API: {len(apk)} bytes")
           digest = hashlib.sha256(apk).hexdigest()
+          api = f"https://api.github.com/repos/{repo}"
+
+          def request(method, endpoint, payload=None, allow_404=False):
+              data = None if payload is None else json.dumps(payload).encode()
+              req = urllib.request.Request(
+                  api + endpoint,
+                  data=data,
+                  method=method,
+                  headers={
+                      "Authorization": f"Bearer {token}",
+                      "Accept": "application/vnd.github+json",
+                      "X-GitHub-Api-Version": "2022-11-28",
+                      "Content-Type": "application/json",
+                  },
+              )
+              try:
+                  with urllib.request.urlopen(req, timeout=180) as response:
+                      body = response.read()
+                      return json.loads(body) if body else {}
+              except urllib.error.HTTPError as error:
+                  if allow_404 and error.code == 404:
+                      return None
+                  detail = error.read().decode(errors="replace")
+                  raise RuntimeError(f"GitHub API {method} {endpoint} failed ({error.code}): {detail}") from error
+
           entries = [
-              (apk_name, apk),
-              (apk_name + ".sha256", f"{digest}  {apk_name}\n".encode("utf-8")),
+              (f"downloads/apk/{apk_name}", apk),
+              (f"downloads/apk/{apk_name}.sha256", f"{digest}  {apk_name}\\n".encode("utf-8")),
           ]
-          for index, (name, data) in enumerate(entries):
+          for path, data in entries:
+              existing = request("GET", f"/contents/{path}?ref={branch}", allow_404=True)
               payload = {
-                  "message": f"Add TMM {name} from build {run_number}",
+                  "message": f"Publish TMM {apk_name}",
                   "content": base64.b64encode(data).decode("ascii"),
                   "branch": branch,
               }
-              payload_path = Path(os.environ["RUNNER_TEMP"]) / f"tmm-upload-{index}.json"
-              payload_path.write_text(json.dumps(payload), encoding="utf-8")
-              endpoint = f"repos/{repository}/contents/downloads/apk/{name}"
-              subprocess.run(
-                  ["gh", "api", "--method", "PUT", endpoint, "--input", str(payload_path)],
-                  check=True,
-              )
-          print(f"Uploaded downloads/apk/{apk_name}")
-          print(f"SHA-256: {digest}")
+              if existing is not None:
+                  payload["sha"] = existing["sha"]
+              result = request("PUT", f"/contents/{path}", payload)
+              print(f"Published {path}: {len(data)} bytes, commit {result['commit']['sha']}")
+          print(f"APK SHA-256: {digest}")
           PY
 
       - name: Publish APK and update metadata to Supabase Storage
