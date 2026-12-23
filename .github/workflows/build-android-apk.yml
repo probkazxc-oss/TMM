@@ -394,6 +394,14 @@ jobs:
           test -n "$APKSIGNER"
           "$APKSIGNER" verify android/app/build/outputs/apk/release/app-release.apk
 
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: TMM-0.4.0-Android-APK
+          path: android/app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
+          retention-days: 7
+
       - name: Publish APK into repository downloads folder
         env:
           GH_TOKEN: ${{ github.token }}
