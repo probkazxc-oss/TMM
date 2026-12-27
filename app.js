@@ -2524,6 +2524,16 @@ async function refreshChatsNow(options={}){
   const items=conversations.map(c=>{const peerId=c.participant_a===userId?c.participant_b:c.participant_a;return{conversation:c,peer:peerMap.get(peerId)||{id:peerId,username:"пользователь",display_name:"Пользователь",status:"Не в сети"},last:lastMap.get(c.id)||null,unreadCount:unreadMap.get(c.id)||0};})
     .sort((a,b)=>new Date(b.last?.created_at||b.conversation.created_at)-new Date(a.last?.created_at||a.conversation.created_at));
   await writeTmmCache("chatLists",userId,items);
+  const messagesByConversation=new Map();
+  (messages||[]).forEach(message=>{
+    if(!message?.id||!message.conversation_id)return;
+    if(!messagesByConversation.has(message.conversation_id))messagesByConversation.set(message.conversation_id,[]);
+    messagesByConversation.get(message.conversation_id).push(message);
+  });
+  // Reuse the already-fetched preview batch to seed each dialog's local history without extra requests.
+  for(const [conversationId,batch] of messagesByConversation){
+    void mergeAndWriteMessagesCache(conversationId,batch);
+  }
   const totalUnread=[...unreadMap.values()].reduce((sum,count)=>sum+count,0);
   renderChatRows(items,totalUnread);
 }
