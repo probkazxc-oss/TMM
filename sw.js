@@ -1,5 +1,5 @@
-const CACHE_NAME = "tmm-shell-v41";
-const APP_SHELL = ["/", "/index.html", "/styles.css", "/appearance.js", "/network-preferences.js", "/voice-message-utils.js", "/tactical-map-utils.js", "/tactical-map.js", "/image-optimizer.js", "/message-utils.js", "/chat-preferences.js", "/native-gallery-bridge.js", "/native-gallery.js", "/native-updater-bridge.js", "/updater.js", "/app-version.js", "/app.js", "/push.js", "/manifest.webmanifest", "/assets/wallpapers/neon-city.svg", "/assets/wallpapers/mystic-forest.svg", "/assets/wallpapers/deep-space.svg", "/assets/wallpapers/hidden-surprise.svg", "/assets/wallpapers/midnight-gold.svg"];
+const CACHE_NAME = "tmm-shell-v42";
+const APP_SHELL = ["/", "/index.html", "/styles.css", "/appearance.js", "/network-preferences.js", "/voice-message-utils.js", "/tactical-map-utils.js", "/tactical-map.js", "/image-optimizer.js", "/message-utils.js", "/chat-preferences.js", "/native-gallery-bridge.js", "/native-gallery.js", "/native-updater-bridge.js", "/updater.js", "/app-version.js", "/app.js", "/supabase-client.js", "/push.js", "/manifest.webmanifest", "/assets/wallpapers/neon-city.svg", "/assets/wallpapers/mystic-forest.svg", "/assets/wallpapers/deep-space.svg", "/assets/wallpapers/hidden-surprise.svg", "/assets/wallpapers/midnight-gold.svg"];
 const APP_SHELL_PATHS = new Set(APP_SHELL);
 self.addEventListener("install", event => {
   event.waitUntil(caches.open(CACHE_NAME).then(cache => cache.addAll(APP_SHELL)));
@@ -14,13 +14,17 @@ self.addEventListener("fetch", event => {
   const url = new URL(event.request.url);
   if (url.origin !== self.location.origin) return;
   if (APP_SHELL_PATHS.has(url.pathname)) {
-    event.respondWith(fetch(event.request).then(response => {
-      if (response.ok) {
-        const copy = response.clone();
-        caches.open(CACHE_NAME).then(cache => cache.put(event.request, copy));
-      }
-      return response;
-    }).catch(() => caches.match(event.request).then(cached => cached || caches.match("/index.html"))));
+    // Serve the cached application shell immediately; fetch is only needed on a cold cache.
+    event.respondWith(caches.match(event.request).then(cached => {
+      if (cached) return cached;
+      return fetch(event.request).then(response => {
+        if (response.ok) {
+          const copy = response.clone();
+          caches.open(CACHE_NAME).then(cache => cache.put(event.request, copy));
+        }
+        return response;
+      }).catch(() => caches.match("/index.html"));
+    }));
     return;
   }
   event.respondWith(caches.match(event.request).then(cached => cached || fetch(event.request).then(response => {
