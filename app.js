@@ -1902,6 +1902,7 @@ async function loadMessageReactions(messages,client=sb,conversationId=activeConv
 
 function addMessageToView(message, options = {}) {
   if (!messageList || !message) return;
+  messageList.querySelector(".history-loading,.history-empty")?.remove();
   const id = message.id || message.client_message_id;
   const alreadyLoaded=(message.client_message_id&&loadedMessages.has(message.client_message_id))||(id&&loadedMessages.has(id));
   if(alreadyLoaded){
@@ -2740,6 +2741,20 @@ async function openConversation(conversation,peer,skipQueueRetry=false) {
   hasMoreMessages=(data||[]).length===50;
   olderMessagesButton.hidden=!hasMoreMessages;
   const cachedMessageMap=new Map((cachedMessages||[]).filter(item=>item.id).map(item=>[item.id,item]));
+  // Render text and cached attachment metadata as soon as the first query returns.
+  // Attachment metadata and read receipts are hydrated in the background below.
+  const initialMessages=messages.map(message=>({
+    ...message,
+    attachment:cachedMessageMap.get(message.id)?.attachment||null,
+    receipt:cachedMessageMap.get(message.id)?.receipt||null
+  }));
+  initialMessages.forEach(message=>addMessageToView(message,{autoScroll:false}));
+  queuedMessages().filter(m=>m.conversation_id===conversation.id).forEach(m=>addMessageToView({...m,pending:true},{autoScroll:false}));
+  if(messageList.querySelector(".message-row"))revealChatAtLatest();
+  else if(!messages.length){
+    messageList.innerHTML='<p class="history-empty">Пока нет сообщений. Напиши первым.</p>';
+    messageList.style.visibility="visible";
+  }
   const missingAttachmentIds=messages.filter(message=>(message.message_type==="image"||message.message_type==="file")&&!cachedMessageMap.get(message.id)?.attachment?.storage_path).map(message=>message.id);
   const ownIds=messages.filter(m=>m.sender_id===userId).map(m=>m.id);
   const [attachmentsResult,receiptsResult]=await Promise.all([
