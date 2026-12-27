@@ -49,3 +49,20 @@ await build({
 await cp("assets", "www/assets", { recursive: true });
 
 console.log("TMM web assets, native push bridge and wallpapers copied to www/");
+
+
+// Bundle Supabase locally so app startup and offline launch do not depend on a CDN.
+await build({
+  stdin: {
+    contents: 'import { createClient } from "@supabase/supabase-js";\nwindow.supabase = { createClient };',
+    resolveDir: process.cwd(),
+    sourcefile: "supabase-client-entry.js",
+  },
+  outfile: "www/supabase-client.js",
+  bundle: true,
+  minify: true,
+  format: "iife",
+  platform: "browser",
+  target: ["es2020"],
+});
+
