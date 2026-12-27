@@ -415,11 +415,20 @@ async function enterApp(user) {
   renderAccountManager();
   await refreshChats({cacheOnly:true});
   if(navigator.onLine){
-    await refreshOwnProfile(sb,user);
-    await updatePresence();
-    await refreshChats();
-    await setupInboxRealtime();
-    flushPendingMessages();
+    // Cached chats are already visible. Network work must not serialize startup.
+    const startupTasks=[
+      ["profile",()=>refreshOwnProfile(sb,user)],
+      ["presence",()=>updatePresence()],
+      ["chat list",()=>refreshChats()],
+      ["realtime",()=>setupInboxRealtime()],
+      ["pending messages",()=>flushPendingMessages()]
+    ];
+    void Promise.allSettled(startupTasks.map(([,run])=>Promise.resolve().then(run)))
+      .then(results=>results.forEach((result,index)=>{
+        if(result.status==="rejected"){
+          console.warn("TMM background startup task failed:",startupTasks[index][0],result.reason?.message||result.reason);
+        }
+      }));
   }else{
     formMessage.textContent="Нет подключения. Показаны сохранённые данные аккаунта.";
   }
@@ -2482,7 +2491,7 @@ async function refreshChatsNow(options={}){
   if(!currentUser)return;
   const userId=currentUser.id;
   const cached=await readTmmCache("chatLists",userId);
-  if(cached?.length)renderChatRows(cached.map(item=>item.peer?.status==="В сети"
+  if(Array.isArray(cached))renderChatRows(cached.map(item=>item.peer?.status==="В сети"
     ?{...item,peer:{...item.peer,status:"Не в сети"}}:item));
   if(options.cacheOnly||!sb||!navigator.onLine)return;
   const client=sb;
@@ -2694,6 +2703,11 @@ async function openConversation(conversation,peer,skipQueueRetry=false) {
     hasMoreMessages=cachedMessages.length>50;
     olderMessagesButton.hidden=!hasMoreMessages;
     messageList.dataset.cacheShown="1";
+    // Reveal the cached history before waiting for the network.
+    revealChatAtLatest();
+  }else if(client&&navigator.onLine){
+    messageList.innerHTML='<p class="history-loading">Загружаем последние сообщения…</p>';
+    messageList.style.visibility="visible";
   }
   const settingsPromise=loadChatSettings(conversation.id).then(settings=>{
     if(activeConversation?.id!==conversation.id)return;
@@ -2708,7 +2722,10 @@ async function openConversation(conversation,peer,skipQueueRetry=false) {
   if(!client||!navigator.onLine){
     queuedMessages().filter(m=>m.conversation_id===conversation.id).forEach(m=>addMessageToView({...m,pending:true},{autoScroll:false}));
     if(messageList.querySelector('.message-row'))revealChatAtLatest();
-    else messageList.style.visibility="visible";
+    else{
+      messageList.innerHTML='<p class="inline-error">Нет сохранённой истории. Она станет доступна после подключения к интернету.</p>';
+      messageList.style.visibility="visible";
+    }
     await settingsPromise.catch(()=>{});
     return;
   }
