@@ -46,3 +46,15 @@ test("startup network tasks run in parallel after the cached interface is shown"
   assert.ok(enter.indexOf("Promise.allSettled") > enter.indexOf("await refreshChats({cacheOnly:true})"));
   assert.doesNotMatch(enter, /await refreshOwnProfile\(sb,user\)/);
 });
+
+test("message text is rendered before attachment and receipt hydration completes", () => {
+  const start = app.indexOf("async function openConversation(");
+  const end = app.indexOf("\nasync function ", start + 1);
+  const openChat = app.slice(start, end);
+  const primaryQuery = openChat.indexOf('client.from("messages")');
+  const renderFirstBatch = openChat.indexOf("const initialMessages=messages.map");
+  const secondaryQueries = openChat.indexOf("const [attachmentsResult,receiptsResult]", renderFirstBatch);
+  assert.ok(renderFirstBatch > primaryQuery, "first query must return before initial messages render");
+  assert.ok(secondaryQueries > renderFirstBatch, "attachment/receipt hydration must follow initial render");
+  assert.match(app, /messageList\.querySelector\("\.history-loading,\.history-empty"\)\?\.remove\(\)/);
+});
