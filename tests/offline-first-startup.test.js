@@ -58,3 +58,13 @@ test("message text is rendered before attachment and receipt hydration completes
   assert.ok(secondaryQueries > renderFirstBatch, "attachment/receipt hydration must follow initial render");
   assert.match(app, /messageList\.querySelector\("\.history-loading,\.history-empty"\)\?\.remove\(\)/);
 });
+
+test("chat-list refresh also persists its existing recent-message batch per conversation", () => {
+  const start = app.indexOf("async function refreshChatsNow(");
+  const end = app.indexOf("\nlet chatRefreshInFlight", start);
+  const refresh = app.slice(start, end);
+  assert.match(refresh, /const messagesByConversation=new Map\(\)/);
+  assert.match(refresh, /messagesByConversation\.get\(message\.conversation_id\)\.push\(message\)/);
+  assert.match(refresh, /mergeAndWriteMessagesCache\(conversationId,batch\)/);
+  assert.match(refresh, /\.limit\(100\)/);
+});
